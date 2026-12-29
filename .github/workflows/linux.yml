@@ -1,0 +1,28 @@
+# Builds and tests PNORDE on one of GitHub's Linux computers, because it is written on Windows.
+# It starts for every pull request, and by hand: Actions > "Linux" > Run workflow. The files are at the bottom of the finished run.
+name: Linux
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04        # an old one on purpose: what is made here also starts on every newer Linux
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: bash scripts/build-linux.sh --packages
+      - run: bash scripts/build-linux.sh --install
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: PNORDE-Linux
+          path: build-linux/dist/*.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: what-the-tests-said
+          path: build-linux/test-logs

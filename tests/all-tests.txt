@@ -1,4 +1,4 @@
-# Every test of PNORDE, one name in a line. Build-And-Test.ps1 (Windows) and build-mac.sh (Mac) read this list.
+# Every test of PNORDE, one name in a line. Build-And-Test.ps1 (Windows), build-mac.sh (Mac) and build-linux.sh (Linux) read this list.
 # A new test: three lines in CMakeLists.txt (copy a neighbour), and its name here. "windows": only on Windows.
 PnordeProgramStateTests
 PnordeStage2SafetyTests

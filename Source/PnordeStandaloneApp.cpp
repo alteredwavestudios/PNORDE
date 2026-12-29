@@ -95,7 +95,11 @@ public:
         juce::PropertiesFile::Options options;
         options.applicationName = "PNORDE App";
         options.filenameSuffix = "settings";
+       #if JUCE_LINUX
+        options.folderName = ".config/Altered Wave Studios/PNORDE";      // JUCE begins in the home folder there
+       #else
         options.folderName = "Altered Wave Studios/PNORDE";
+       #endif
         options.osxLibrarySubFolder = "Application Support";
         kept = testing ? std::make_unique<juce::PropertiesFile>(test.getChildFile("PNORDE App.settings"), options) : std::make_unique<juce::PropertiesFile>(options);
 

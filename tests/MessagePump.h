@@ -1,5 +1,5 @@
 // ============================================================================
-// MessagePump.h - lets a test wait while the window goes on living (Windows and Mac)
+// MessagePump.h - lets a test wait while the window goes on living (Windows, Mac and Linux)
 // ============================================================================
 // WHAT IT DOES
 //   Timers and "do this later" only work when somebody hands out the messages of the computer. In a DAW the DAW does that.
@@ -18,6 +18,8 @@
  #undef small
 #elif defined(__APPLE__)
  #include <CoreFoundation/CoreFoundation.h>
+#else
+namespace juce::detail { bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages); }      // JUCE's own way on Linux (juce_Messaging_linux.cpp)
 #endif
 
 namespace
@@ -34,6 +36,7 @@ void pump(int ms)
        #elif defined(__APPLE__)
         CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.004, false);
        #else
+        while (juce::detail::dispatchNextMessageOnSystemQueue(true)) {}
         juce::Thread::sleep(4);
        #endif
     }

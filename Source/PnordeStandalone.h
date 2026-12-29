@@ -32,7 +32,7 @@ struct PnordeStandalone
     // You chose another MIDI OUT ("" = none). The program keeps it for the next start. Empty in a plug-in.
     inline static std::function<void(const juce::String&)> portChosen;
 
-    // Is this port a virtual cable (loopMIDI, "Loopback" of Windows, IAC on a Mac)? The program does not listen to a new one by
+    // Is this port a virtual cable (loopMIDI, "Loopback" of Windows, IAC on a Mac, "Midi Through" on Linux)? The program does not listen to a new one by
     // itself: when you also send INTO that cable, every note would come straight back in, again and again.
     static bool isCable(const juce::String& name)
     {
@@ -43,6 +43,9 @@ struct PnordeStandalone
     // "" = there is none, then you choose MIDI OUT yourself.
     static juce::String firstPort(const juce::Array<juce::MidiDeviceInfo>& ports)
     {
+       #if JUCE_LINUX
+        for (const char* synth : { "FLUID", "TiMidity" }) for (const auto& port : ports) if (port.name.containsIgnoreCase(synth)) return port.identifier;
+       #endif
         for (const auto& port : ports) if (port.name.containsIgnoreCase("Wavetable Synth")) return port.identifier;
         return {};
     }

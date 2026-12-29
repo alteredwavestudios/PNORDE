@@ -4,6 +4,7 @@
 // WHAT IT DOES
 //   Opens the file PNORDE.settings: theme, size of the window, shortcuts, favourites. What belongs to a song is saved in the song, not here.
 //     Windows: %APPDATA%/Altered Wave Studios/PNORDE     Mac: ~/Library/Application Support/Altered Wave Studios/PNORDE
+//     Linux: ~/.config/Altered Wave Studios/PNORDE
 // WHO USES IT
 //   PluginEditor.cpp. The program without a DAW has one more file beside it (PnordeStandaloneApp.cpp).
 // HOW TO CHANGE IT

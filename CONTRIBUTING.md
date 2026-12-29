@@ -11,7 +11,7 @@ your system. If a song makes it happen, save it as a preset (SAVE) and add that 
 
 1. Start with [docs/SOURCE_GUIDE.md](docs/SOURCE_GUIDE.md): what is where, and recipes for common changes.
 2. For anything bigger, open an issue first, so nobody works for nothing.
-3. Build and run **all** tests: `scripts\Build-And-Test.ps1` ([how](docs/BUILDING.md)), on a Mac `bash scripts/build-mac.sh`. They must all pass.
+3. Build and run **all** tests: `scripts\Build-And-Test.ps1` ([how](docs/BUILDING.md)), on a Mac `bash scripts/build-mac.sh`, on Linux `bash scripts/build-linux.sh`. They must all pass.
 4. One pull request = one topic. Say what changes for the person who makes music.
 
 ### The rules that keep PNORDE easy to look after
@@ -42,9 +42,9 @@ your system. If a song makes it happen, save it as a preset (SAVE) and add that 
 **Every fix gets a test**
 - First a test that fails, then the fix. Tests never touch the settings, songs or files of the person who runs them.
 
-**Windows and Mac**
+**Windows, Mac and Linux**
 - Both use the same code. What only one of them has goes between `#if JUCE_WINDOWS` or `#if JUCE_MAC`, with something sensible for the other.
-- A header includes what it uses itself. Visual Studio forgives a missing `#include <algorithm>`, the Mac does not.
+- A header includes what it uses itself. Visual Studio forgives a missing `#include <algorithm>`, the others do not.
 
 **No internet, no surprises**
 - PNORDE never goes online. No new library without talking about it first, and only with a licence that fits the AGPL.

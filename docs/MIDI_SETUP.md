@@ -143,7 +143,7 @@ Many synths have it: right-click a knob → *MIDI learn*.
 
 A virtual cable is a small program that connects two music programs. On Windows: **loopMIDI** (free, by Tobias Erichsen). Microsoft is
 making one of its own for Windows 11, called [MIDI Loopback](https://microsoft.github.io/MIDI/tools/midiloopbacksetup/) (still a preview). On a Mac
-it is already there: the IAC driver in Audio MIDI Setup.
+it is already there: the IAC driver in Audio MIDI Setup. On Linux, too: "Midi Through".
 
 1. Make a cable, for example "loopMIDI Port".
 2. In the PNORDE app: **MIDI OUT** = that cable.

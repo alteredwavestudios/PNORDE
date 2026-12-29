@@ -10328,6 +10328,8 @@ void PolyrhythmMIDIEditor::showGuide()
             processor.runsAlone() ? "PNORDE makes the notes, a synth makes the sound. MIDI OUT chooses which one: "
              #if JUCE_MAC
               "a synth on your desk, or the IAC Driver, a cable inside your Mac, into a synth program or your DAW."
+             #elif JUCE_LINUX
+              "a synth program that is running, a synth on your desk, or \"Midi Through\", a cable into your DAW."
              #else
               "the simple synth of Windows, a synth on your desk, or a virtual MIDI cable into your DAW."
              #endif
@@ -10859,7 +10861,11 @@ void PolyrhythmMIDIEditor::initialisePresetDirectory()
     juce::PropertiesFile::Options options;
     options.applicationName = "PNORDE";
     options.filenameSuffix = "settings";
+   #if JUCE_LINUX
+    options.folderName = ".config/Altered Wave Studios/PNORDE";      // JUCE begins in the home folder there
+   #else
     options.folderName = "Altered Wave Studios/PNORDE";
+   #endif
     options.osxLibrarySubFolder = "Application Support";
     options.storageFormat = juce::PropertiesFile::StorageFormat::storeAsXML;
     // Test programs set their own file, so they never touch the settings on this computer.

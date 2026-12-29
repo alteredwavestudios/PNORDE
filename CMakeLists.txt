@@ -54,9 +54,15 @@ if(MSVC)
 endif()
 
 # The same song has to give the same notes on every computer. Apple Silicon could round a little differently when it
-# multiplies and adds in one go, so it must not do that. MIDI needs no speed from there.
-if(APPLE)
+# multiplies and adds in one go, so it must not do that. MIDI needs no speed from there. (Linux: the same on a Raspberry Pi.)
+if(NOT MSVC)
     add_compile_options(-ffp-contract=off)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(PNORDE_HARDENED)
+        add_compile_definitions(_GLIBCXX_ASSERTIONS)              # what _MSVC_STL_HARDENING is on Windows
+    endif()
+    add_link_options(-static-libstdc++ -static-libgcc)            # so it also starts on another Linux
 endif()
 
 # JUCE is the external framework used to compile PNORDE.
@@ -280,6 +286,7 @@ target_compile_definitions(PnordeDreamSequencer
         JUCE_USE_CURL=0
         JUCE_USE_WIN_WEBVIEW2=0
         JUCE_VST3_CAN_REPLACE_VST2=0
+        $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>      # the program can use JACK beside ALSA
 )
 
 # JUCE modules.
@@ -291,7 +298,7 @@ target_link_libraries(PnordeDreamSequencer
 
     PUBLIC
         juce::juce_recommended_config_flags
-        $<$<NOT:$<BOOL:${PNORDE_ASAN}>>:juce::juce_recommended_lto_flags>
+        $<$<NOT:$<OR:$<BOOL:${PNORDE_ASAN}>,$<PLATFORM_ID:Linux>>>:juce::juce_recommended_lto_flags>      # (LTO needs a special linker on Linux)
         juce::juce_recommended_warning_flags
 )
 

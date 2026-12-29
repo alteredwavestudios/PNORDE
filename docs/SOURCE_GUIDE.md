@@ -132,7 +132,7 @@ They share values only through `std::atomic`. If a file says "never used from th
 | INTERFACE SIZE | `PnordeInterfaceSize.h`; `applyInterfaceSize()` in `PluginEditor.cpp` |
 | The starter songs in LOAD PRESET | `PnordeStarterSongs.h` (a list, easy to add to); opening one: `PnordeStarterSongs.inl` |
 | The program without a DAW | `PnordeStandaloneApp.cpp` (window, SETUP), `PnordeStandalone.h` (what is different from the plug-in) |
-| Windows or Mac | `#if JUCE_MAC` / `#if defined(_WIN32)`; the name of the key for shortcuts is `PNORDE_CTRL` in `PnordeStyle.h`; the Mac formats are in `CMakeLists.txt` |
+| Windows, Mac or Linux | `#if JUCE_MAC` / `#if JUCE_LINUX` / `#if defined(_WIN32)`; the name of the key for shortcuts is `PNORDE_CTRL` in `PnordeStyle.h`; the Mac formats are in `CMakeLists.txt` |
 | The double-click installer | `tools/installer/`: words in `PnordeSetup.cpp`, files in `PnordeInstallCore.h`; made by `scripts/Make-Installer.ps1` |
 | Drag MIDI into the DAW | `PnordeMidiExport.h` (COMPOSITION), `PnordeSequenceRender.h` (all lanes) |
 | HPPD visuals | `PnordeHppdModel.h` (numbers), `PnordeVibes.h` (drawing), `PnordeHppdPanel.h` (window) |
@@ -428,11 +428,12 @@ A **rope** ties a voice of one chord to a voice of the next. When both notes dif
 
 - `scripts/Build-And-Test.ps1` builds everything and runs every test, several at the same time. Run it last: the installer only accepts the exact file that was tested. What each test said is in `<build folder>/test-logs`.
 - `scripts/build-mac.sh` does the same on a Mac, and packs the ZIP. `.github/workflows/mac.yml` runs it on one of GitHub's Macs.
+- `scripts/build-linux.sh` does the same on Linux (`.github/workflows/linux.yml`). `scripts/install-linux.sh` is the `install.sh` in the download.
 - `scripts/Tested.ps1` is used by the other scripts: it remembers in `TESTED.txt` exactly which files passed, and refuses any others. `scripts/Install-Local.ps1` installs those files on your own computer, `scripts/Make-Installer.ps1` and `scripts/Make-Release.ps1` pack them for others.
 - `scripts/Get-JUCE.ps1` and `scripts/Setup-JUCE-Submodule.ps1` fetch JUCE. `scripts/embed_fonts.py` turns the fonts into `PnordeFontChakraPetch.h` and `PnordeFontJetBrainsMono.h` (read by `PnordeFonts.cpp`).
 - `tools/check_comments.py` lists files and longer functions without an explanation. `scripts/Test-HostLifecycle.ps1` opens and closes the plug-in many times, like a DAW does.
 - `tests/test_*.cpp` are small programs. Each prints PASS, or the line that failed. The number in the name is the version that added it.
-- A new test needs three lines in `CMakeLists.txt` (copy a neighbour) and its name in `tests/all-tests.txt`. Behind the name, `windows` means: not on a Mac.
+- A new test needs three lines in `CMakeLists.txt` (copy a neighbour) and its name in `tests/all-tests.txt`. Behind the name, `windows` means: not on a Mac or Linux.
 - `PnordeV1300WindowTests` works the real windows: `--only a` ... `--only f` runs one group (PLAY, patterns, big pictures, VOICES, EXPRESS, MY KEY + GUIDE), `--pictures <folder> <1..9>` draws every page.
 - `PnordeV1310RescueTests` damages songs in every way it can think of. `--only a` ... `--only c`: songs, programs, the window; `--only d <number> <rounds>`: random damage, another one for every number; `--pictures <folder>` draws the messages.
 - `PnordeV1310StrumTests` checks NOTE LENGTH and that older songs still sound the same. `--only a` ... `--only d`: the strum engine, songs, the window, PLAY = the song (`--part 1 4` ... `--part 4 4` run a quarter each), `--pictures <folder>` draws the LENGTH slider. `PNORDE_TELL=Jazz` prints both lists of notes for that genre.

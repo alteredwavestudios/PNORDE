@@ -7,7 +7,7 @@
 #   2. runs every test, and Apple's own check of the AU (auval)
 #   3. signs them for "this computer only" and packs them: build-mac/dist/PNORDE-Mac.zip
 # HOW TO USE IT
-#   You need Xcode and CMake (brew install cmake). In a terminal, in the folder of PNORDE:
+#   You need Xcode, CMake and Ninja (brew install cmake ninja). In a terminal, in the folder of PNORDE:
 #     bash scripts/build-mac.sh                 everything
 #     bash scripts/build-mac.sh --install       and copy the plug-ins into your own plug-in folders (needed for auval)
 #   JUCE_PATH=/path/to/JUCE uses a JUCE you have already.
@@ -27,15 +27,16 @@ install=no; [[ "${1:-}" == "--install" ]] && install=yes
 echo "[1/4] Build"
 # The same switches as in Build-And-Test.ps1: every PNORDE_BUILD_..._TESTS in CMakeLists.txt.
 switches=(); while read -r one; do switches+=("-D$one=ON"); done < <(grep -oE '^option\(PNORDE_BUILD_[A-Z0-9_]+_TESTS' CMakeLists.txt | sed 's/option(//')
-cmake -S . -B "$build" -G Xcode "${switches[@]}" ${JUCE_PATH:+"-DPNORDE_JUCE_DIR=$JUCE_PATH"}
+# -w: no warnings here, so an error is easy to see (Visual Studio shows the warnings). -k 0: go on after an error, to see all of them.
+cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w -DCMAKE_OBJCXX_FLAGS=-w "${switches[@]}" ${JUCE_PATH:+"-DPNORDE_JUCE_DIR=$JUCE_PATH"}
 tests=(); while read -r test only; do [[ "$test" == Pnorde* && "$only" != windows ]] && tests+=("$test"); done < tests/all-tests.txt
-cmake --build "$build" --config Release --parallel --target PnordeDreamSequencer_AU PnordeDreamSequencer_VST3 PnordeDreamSequencer_LV2 PnordeDreamSequencer_Standalone "${tests[@]}" -- -quiet
+cmake --build "$build" --target PnordeDreamSequencer_AU PnordeDreamSequencer_VST3 PnordeDreamSequencer_LV2 PnordeDreamSequencer_Standalone "${tests[@]}" -- -k 0
 
 echo "[2/4] Test"
 ulimit -s hard || true                       # some tests need much room for their own lists
 mkdir -p "$build/test-logs"; failed=()
 for test in "${tests[@]}"; do
-    exe=$(find "$build" -type f -perm +111 -path '*Release*' -name "$test" | head -1)
+    exe=$(find "$build" -type f -perm +111 -name "$test" | head -1)
     if [[ -n "$exe" ]] && "$exe" > "$build/test-logs/$test.txt" 2>&1; then echo "PASS: $test"
     else echo "FAIL: $test"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test"); fi
 done

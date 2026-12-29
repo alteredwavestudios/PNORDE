@@ -35,4 +35,4 @@ in the program.
 
 ## Build it yourself
 
-You need Xcode and CMake. `bash scripts/build-mac.sh --install` builds everything, tests it and puts the plug-ins in your own folders.
+You need Xcode, CMake and Ninja. `bash scripts/build-mac.sh --install` builds everything, tests it and puts the plug-ins in your own folders.

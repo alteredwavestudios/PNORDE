@@ -23,7 +23,7 @@
 // WHO USES IT
 //   PluginProcessor.cpp and PluginEditor.cpp leave a line at every step of opening, saving and closing.
 // BE CAREFUL
-//   No song names, no paths, nothing private. The file stays on this computer. Only on Windows: on a Mac it does nothing.
+//   No song names, no paths, nothing private. The file stays on this computer. Only on Windows: on a Mac and on Linux it does nothing.
 // ============================================================================
 #pragma once
 #include <cstdio>

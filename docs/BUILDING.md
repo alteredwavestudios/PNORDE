@@ -23,7 +23,7 @@ Do you have JUCE 9.0.4 already? `-JucePath 'PATH\TO\JUCE'`. Another folder for t
 
 ## On a Mac
 
-You need Xcode and CMake (`brew install cmake`).
+You need Xcode, CMake and Ninja (`brew install cmake ninja`).
 
 ```bash
 bash scripts/build-mac.sh              # VST3, AU, LV2 and the program, for Apple Silicon and Intel, and all tests
@@ -33,6 +33,14 @@ bash scripts/build-mac.sh --install    # and into your own plug-in folders; Appl
 The ZIP for other people is `build-mac/dist/PNORDE-Mac.zip`. No Mac? On GitHub: *Actions → Mac → Run workflow* does the same on one of
 GitHub's Macs. More: [MAC.md](MAC.md).
 
-**Linux:** nobody has tried it yet. The code avoids Windows wherever it can, so it may be a small step. If you want to try, open an issue.
+## On Linux
+
+```bash
+bash scripts/build-linux.sh --packages    # once: what is needed (Ubuntu, Debian, Mint)
+bash scripts/build-linux.sh               # VST3, LV2 and the program, and all tests
+bash scripts/build-linux.sh --install     # and into your own folders
+```
+
+The files for other people are in `build-linux/dist`. No Linux? On GitHub: *Actions → Linux → Run workflow*. More: [LINUX.md](LINUX.md).
 
 **CLAP:** JUCE 9.0.4 cannot make it. **AAX** (Pro Tools) needs a contract with Avid.
