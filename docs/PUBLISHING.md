@@ -8,7 +8,7 @@ same licence.
 ```powershell
 .\scripts\Build-And-Test.ps1      # everything, and every test
 .\scripts\Make-Installer.ps1      # build\installer\PNORDE Setup <version>.exe
-.\scripts\Make-Release.ps1        # build\dist\PNORDE-Windows.zip (VST3, app, LV2, licences)
+.\scripts\Make-Release.ps1        # build\dist: one ZIP for each format (VST3, Standalone, LV2) and one with everything
 ```
 
 Both refuse files that changed after the tests.
@@ -27,9 +27,11 @@ bottom of its page and add the ZIP to the release. Until somebody has used it in
 
 ```powershell
 git push
-gh release create v1.0.0-beta.1 "build\dist\PNORDE-Windows.zip" "build\installer\PNORDE Setup 1.0.0.exe" --title "PNORDE 1.0 beta" --notes-file RELEASE_NOTES.md --prerelease
+gh release create v1.0.0-beta.1 (Get-Item build\dist\*.zip) "build\installer\PNORDE Setup 1.0.0.exe" --title "PNORDE 1.0 beta" --notes-file RELEASE_NOTES.md --prerelease
 ```
 
-`--prerelease` for a beta. For a finished version leave it out: then the download link in the README leads to the new files.
+`--prerelease` for a beta. For a finished version leave it out.
+
+**The download links on the main page** (README.md, "Get it") have the number of the release in them. Change it there, too, and click on every one.
 
 The installer is not signed. Windows may say "Windows protected your PC": *More info → Run anyway*. The release notes say so.

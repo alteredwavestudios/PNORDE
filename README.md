@@ -10,7 +10,14 @@ can play them yourself.
 
 ## Get it
 
-**[Download PNORDE](https://github.com/alteredwavestudios/PNORDE/releases)**, then double-click **PNORDE Setup**.
+| Windows 10 and 11, 64 bit | Download | |
+|---|---|---|
+| **Installer** (easiest) | **[PNORDE Setup](https://github.com/alteredwavestudios/PNORDE/releases/download/v1.0.0-beta.1/PNORDE.Setup.1.0.0.exe)** | puts everything in the right place, you choose the parts |
+| VST3 plug-in | [PNORDE-VST3-Windows.zip](https://github.com/alteredwavestudios/PNORDE/releases/download/v1.0.0-beta.1/PNORDE-VST3-Windows.zip) | Ableton Live, FL Studio, REAPER, Bitwig, Cubase, Studio One |
+| Standalone program | [PNORDE-Standalone-Windows.zip](https://github.com/alteredwavestudios/PNORDE/releases/download/v1.0.0-beta.1/PNORDE-Standalone-Windows.zip) | PNORDE without a DAW |
+| LV2 plug-in | [PNORDE-LV2-Windows.zip](https://github.com/alteredwavestudios/PNORDE/releases/download/v1.0.0-beta.1/PNORDE-LV2-Windows.zip) | Ardour, Carla and others |
+
+The ZIPs are for copying the files yourself; **READ ME.txt** inside says where to. [All versions](https://github.com/alteredwavestudios/PNORDE/releases)
 
 **On a Mac**, Apple Silicon or Intel: [read this first](docs/MAC.md). Nobody has tried it in a DAW yet.
 
