@@ -1,32 +1,37 @@
-# Third-party notices
+# Parts of PNORDE made by others
+
+PNORDE itself is under the GNU AGPL, version 3 ([LICENSE](LICENSE), [NOTICE.md](NOTICE.md)). These parts keep their own licences.
+The installer and the release ZIP bring all these texts along.
 
 ## JUCE
 
-PNORDE is developed with the JUCE C++ framework, owned/licensed independently.
-The recommended GitHub repository uses the official framework as a pinned
-Git submodule. Neither the PNORDE source licence nor this README changes JUCE's
-licence, and the source ZIP does **not** contain a vendored JUCE framework copy.
+The framework PNORDE is built with: <https://github.com/juce-framework/JUCE>, version **9.0.4**.
+PNORDE uses its modules under the **GNU AGPL, version 3** (JUCE can also be had under a commercial licence).
+JUCE is not in the source code of PNORDE. It comes as a Git submodule, or with `scripts/Get-JUCE.ps1`.
 
-- Framework: https://github.com/juce-framework/JUCE
-- Licence: https://github.com/juce-framework/JUCE/blob/master/LICENSE.md
-- Pinned bootstrap version: 9.0.4 (must be Windows-tested with this plugin)
+JUCE contains small libraries of its own. The full list is in `JUCE.spdx.json` in the JUCE folder. The ones that matter most here:
 
-JUCE 9 modules are dual-licensed under AGPLv3 or a commercial JUCE agreement.
-Check your eligibility/obligations when publishing and redistributing binaries.
+| Library | What for | Licence |
+|---|---|---|
+| VST 3 SDK, Copyright (c) 2025, Steinberg Media Technologies GmbH | the VST3 plug-in | MIT |
+| LV2, Copyright 2006-2012 Steve Harris, David Robillard, and others | the LV2 plug-in | ISC |
+| HarfBuzz, SheenBidi, zlib, libpng, lunasvg | text and pictures | permissive, texts in the JUCE folder |
 
-## Audiowide font
+VST is a registered trademark of Steinberg Media Technologies GmbH.
 
-`Source/AudiowideEmbedded.h` contains an embedded Audiowide font byte array
-from the original working PNORDE source. It is distributed as part of code
-and may constitute redistribution of the font software.
+## Fonts
 
-- Typeface: Audiowide, by Brian J. Bonislawsky for Astigmatic.
-- Upstream source and SIL OFL 1.1 terms:
-  https://github.com/google/fonts/tree/main/ofl/audiowide
-- Licence text:
-  https://github.com/google/fonts/blob/main/ofl/audiowide/OFL.txt
-- FONTLOG: https://github.com/google/fonts/blob/main/ofl/audiowide/FONTLOG.txt
+All three are under the **SIL Open Font License 1.1**. They are built into PNORDE, unchanged and under their own names.
 
-Before publishing, verify the embedded byte array corresponds to a properly
-licensed upstream font and accompany its distribution with the applicable
-copyright/licence text. A link alone may not satisfy every redistribution duty.
+| Font | By | Licence text |
+|---|---|---|
+| Audiowide (`Source/AudiowideEmbedded.h`) | Copyright (c) 2012, Brian J. Bonislawsky DBA Astigmatic, with Reserved Font Name "Audiowide" | `third_party_licenses/Audiowide-OFL.txt` |
+| Chakra Petch (`Source/PnordeFontChakraPetch.h`) | Copyright 2018 The Chakra Petch Project Authors | `third_party/fonts/ChakraPetch/OFL.txt` |
+| JetBrains Mono (`Source/PnordeFontJetBrainsMono.h`) | Copyright 2020 The JetBrains Mono Project Authors | `third_party/fonts/JetBrainsMono/OFL.txt` |
+
+`scripts/embed_fonts.py` made the last two from the TTF files in `third_party/fonts`.
+
+## Names of other products
+
+Ableton Live, FL Studio, REAPER, Bitwig Studio, Cubase, Studio One, Pro Tools, Logic Pro, Max for Live and Windows belong to their
+owners. PNORDE is not connected with them.

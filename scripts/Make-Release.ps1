@@ -1,60 +1,45 @@
 <##
 .SYNOPSIS
-    Bundle the compiled Windows VST3 folder into one GitHub Release ZIP.
+    Pack the tested parts into one ZIP for a GitHub release: VST3, the program, LV2 and all licences.
 .DESCRIPTION
-    Run AFTER Build-And-Test.ps1; refuses stale or changed binaries.
-    Upload the generated ZIP to GitHub Releases, not Git source history.
+    Run AFTER Build-And-Test.ps1; refuses parts that were changed since their tests.
+    For people who like to copy files themselves. The installer (Make-Installer.ps1) is easier for everybody else.
+    Upload the ZIP to a release, never into the source code. How: docs/PUBLISHING.md
 ##>
-param([string]$BuildFolder = 'build')
+param([string]$BuildFolder = 'build', [string]$JucePath = '')
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $build = Join-Path $root $BuildFolder
-$bundle = Join-Path $build 'PnordeDreamSequencer_artefacts\Release\VST3\PNORDE - Dream Sequencer.vst3'
-$binary = Join-Path $bundle 'Contents\x86_64-win\PNORDE - Dream Sequencer.vst3'
-$marker = Join-Path $build 'V0629_WINDOWS_TESTS_PASSED.txt'
-if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'Build the VST3 first.' }
-if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) { throw 'Run Build-And-Test.ps1 first.' }
-$hash = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash
-if ($hash -ne (Get-Content -LiteralPath $marker -Raw).Trim()) { throw 'Binary was changed since regression tests. Retest.' }
-$dist = Join-Path $root 'dist'
-New-Item -ItemType Directory -Path $dist -Force | Out-Null
-$asset = Join-Path $dist 'PNORDE-Windows-VST3.zip'
-$instructions = Join-Path $dist 'INSTALL_WINDOWS.txt'
-@'
-PNORDE - Dream Sequencer v0.6.29 (Windows x64 VST3)
+. (Join-Path $PSScriptRoot 'Tested.ps1')
+Assert-Tested $build
+$version = Get-PnordeVersion $root
+$dist = Join-Path $build 'dist'
+$pack = Join-Path $dist "PNORDE $version"
+$zip = Join-Path $dist 'PNORDE-Windows.zip'
+if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
+New-Item -ItemType Directory -Path "$pack\Licences" | Out-Null
+foreach ($part in Get-PnordeParts $build) { Copy-Item -LiteralPath $part.Bundle -Destination $pack -Recurse }
+# Every licence with the name of the thing it belongs to in front.
+foreach ($file in Get-Licences $root $JucePath) {
+    $name = (Split-Path -Leaf (Split-Path -Parent $file)) + ' - ' + (Split-Path -Leaf $file)
+    if ((Split-Path -Parent $file) -eq $root) { $name = 'PNORDE - ' + (Split-Path -Leaf $file) }
+    if ($name -notmatch '\.(txt|md)$') { $name += '.txt' }
+    Copy-Item -LiteralPath $file -Destination (Join-Path "$pack\Licences" $name)
+}
+@"
+PNORDE - Dream Sequencer $version (Windows, 64 bit)
 
-1. Quit Ableton and other DAWs.
-2. Extract the ZIP.
-3. Copy the complete "PNORDE - Dream Sequencer.vst3" folder to
-   C:\Program Files\Common Files\VST3\
-   (Windows may request Administrator permission.)
-4. Restart Ableton. Rescan VST3 plugins if necessary.
+Close your DAW first. Copy what you need:
 
-Keep the .vst3 FOLDER intact, not just its inner binary.
-Use a low monitoring volume for first testing.
-See README.md in the source repository for build instructions and third-party notices.
-'@ | Set-Content -LiteralPath $instructions -Encoding utf8
-if (Test-Path -LiteralPath $asset) { Remove-Item -LiteralPath $asset -Force }
-# Include third-party notices with redistributable binaries, not just source.
-$notice = Join-Path $root 'THIRD_PARTY_NOTICES.md'
-$fontLicense = Join-Path $root 'third_party_licenses\Audiowide-OFL.txt'
-if (-not (Test-Path -LiteralPath $fontLicense -PathType Leaf)) {
-    throw 'Missing Audiowide licence. Run scripts/Get-Audiowide-License.ps1 first.'
-}
-$juceLicense = Join-Path $root 'third_party\JUCE\LICENSE.md'
-if (-not (Test-Path -LiteralPath $juceLicense -PathType Leaf)) {
-    throw 'Missing JUCE licence. Run Get-JUCE.ps1 or initialize the JUCE submodule.'
-}
-$juceNoticeCopy = Join-Path $dist 'JUCE-LICENSE.md'
-Copy-Item -LiteralPath $juceLicense -Destination $juceNoticeCopy -Force
-$assets = @($bundle, $instructions, $notice, $fontLicense, $juceNoticeCopy)
-$appLicense = Join-Path $root 'LICENSE'
-if (Test-Path -LiteralPath $appLicense -PathType Leaf) {
-    $assets += $appLicense
-} else {
-    Write-Warning 'No PNORDE LICENSE file chosen yet. Resolve licensing before a public binary release.'
-}
-Compress-Archive -LiteralPath $assets -DestinationPath $asset -CompressionLevel Optimal
-Write-Host "Release asset ready: $asset" -ForegroundColor Green
-Write-Host "Plugin SHA256: $hash" -ForegroundColor Green
-Write-Host 'Upload this ZIP to the v0.6.29 GitHub Release.' -ForegroundColor Cyan
+  PNORDE - Dream Sequencer.vst3   the plug-in      to  C:\Program Files\Common Files\VST3
+  PNORDE - Dream Sequencer.exe    without a DAW    anywhere, then double-click it
+  PNORDE - Dream Sequencer.lv2    for Ardour, Carla and others without VST3
+                                                   to  C:\Program Files\Common Files\LV2
+
+The .vst3 and the .lv2 are folders. Copy the whole folder.
+
+How to connect PNORDE with your synth: https://github.com/alteredwavestudios/PNORDE/blob/main/docs/MIDI_SETUP.md
+Free software under the GNU AGPL, version 3. The source code: https://github.com/alteredwavestudios/PNORDE
+"@ | Set-Content -LiteralPath (Join-Path $pack 'READ ME.txt') -Encoding utf8
+Compress-Archive -LiteralPath $pack -DestinationPath $zip -CompressionLevel Optimal
+Write-Host "Ready for a release: $zip" -ForegroundColor Green

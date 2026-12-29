@@ -1,5 +1,15 @@
+// ============================================================================
+// AudiowideEmbedded.h - the font of the PNORDE logo, as numbers
+// ============================================================================
+// WHAT IT DOES
+//   The file Audiowide-Regular.ttf, byte by byte, so nobody has to install it.
+//   By Astigmatic, SIL Open Font License 1.1 (third_party_licenses/Audiowide-OFL.txt).
+// WHO USES IT
+//   Only PnordeFonts.cpp.
+// BE CAREFUL
+//   Never edit the numbers. Another font: make a new file like this one (scripts/embed_fonts.py).
+// ============================================================================
 #pragma once
-// Embedded Audiowide-Regular.ttf, supplied by the project owner.
 namespace AudiowideEmbedded {
 inline constexpr unsigned char fontData[] = {
     0,1,0,0,0,16,1,0,0,4,0,0,71,80,79,83,251,101,165,135,0,0,30,16,

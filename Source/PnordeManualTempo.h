@@ -1,15 +1,16 @@
 // ============================================================================
-// PnordeManualTempo.h — PNORDE ManualTempo
+// PnordeManualTempo.h - playing at your own BPM
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Works out from which beat to which beat one audio block goes, either at the tempo of the
+//   DAW or at the MANUAL BPM. It also notices when the user jumps in the song.
+// WHO USES IT
+//   PluginProcessor.cpp at the start of every audio block.
+// HOW TO CHANGE IT
+//   advance() is one formula: beats = samples x BPM / (60 x sample rate).
+// BE CAREFUL
+//   the checks for impossible numbers protect the engine from broken host data.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

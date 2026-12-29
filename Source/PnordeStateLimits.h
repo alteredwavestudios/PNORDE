@@ -1,15 +1,13 @@
 // ============================================================================
-// PnordeStateLimits.h — Saved-state validation boundaries
+// PnordeStateLimits.h - how much a saved song may contain
 // ============================================================================
-// Protects Quick Programs and project loading against unexpected child counts or malformed values.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Limits that stop a damaged file from using up all memory.
+// WHO USES IT
+//   loading songs, presets and Quick Programs.
+// HOW TO CHANGE IT
+//   the normal limit follows the number of parameters by itself.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
@@ -74,6 +72,31 @@ constexpr int allowedChildren(int registeredParameters) noexcept
     const int withSpare = registeredParameters + spareChildNodes;
     return withSpare < historicalChildMinimum ? historicalChildMinimum : withSpare;
 }
+
+// A saved state starts with eight bytes that are NOT text: JUCE's sign ("VC2!") and the length of the
+// text as a number. A number can contain any byte, so these eight must never be read as letters.
+// (Until v0.12.0 they were: when the length contained the byte 0x3C, the check saw a '<' and refused
+// the whole song. The four Quick Programs inside a song have such a beginning, too, so it happened to
+// about one song in 85.)
+constexpr int headerBytes = 8;
+
+// The longest text one entry of a song may have. The biggest one is MY STRUMS: 16 patterns of up to
+// 2100 letters. (Until v0.12.0 this was 8192: a song with many long patterns of your own could be
+// saved, but not loaded.) When you add a longer text to the song, check that it still fits in here.
+constexpr int longestText = 65536;
+
+// A Quick Program is a whole saved state inside the song. As data it may have 1 MB; written as letters
+// that is a third more. (v0.17.0: there was only room for 390 kB of it.)
+constexpr int mostProgramBytes = 1024 * 1024;
+constexpr int longestProgram = 1500000;
+
+// The whole song with its four programs (v0.17.0: 8 MB, before that 4). A song of today has less than
+// 1 MB. The rest is room: tests/test_v1700_safety.cpp works out how big a song would be if every value in
+// PnordeLimits.h were raised to its `room`, and that has to fit in here.
+constexpr int mostSongBytes = 8 * 1024 * 1024;
+
+// How many entries (not counting the host's parameters) one song may have. Today there are about 330.
+constexpr int mostEntries = 1024;
 
 // An invalid count is NEVER a valid state, even if the allowed limit is large.
 constexpr bool acceptsChildren(int actualChildren, int registeredParameters) noexcept

@@ -1,15 +1,13 @@
 // ============================================================================
-// PnordeSafeAutomation.h — PNORDE SafeAutomation
+// PnordeSafeAutomation.h - from a host value to a safe whole number
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Checks an automation value for nonsense (not a number, infinite, too big) and rounds it.
+// WHO USES IT
+//   PluginProcessor.cpp when it reads host parameters.
+// HOW TO CHANGE IT
+//   truncate() for choices, round() for amounts.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

@@ -11,8 +11,8 @@
 int main()
 {
     using namespace PnordeUIViewport;
-    CHECK(std::string(PnordeProjectVersion::displayVersion) == "0.6.29");
-    CHECK(PnordeProjectVersion::appBuild == 629);
+    CHECK(std::string(PnordeProjectVersion::displayVersion) == "1.0.0");
+    CHECK(PnordeProjectVersion::appBuild == 706);
     CHECK(PnordeProjectVersion::build == 625); // Persisted compatibility stays intact.
     CHECK(PnordeProjectVersion::schema == 3);
     CHECK(clampedPage(5, 128, 16) == 5);

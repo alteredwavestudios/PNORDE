@@ -1,15 +1,14 @@
 // ============================================================================
-// PnordeProgramPolling.h — Quick Program polling cadence
+// PnordeProgramPolling.h - how often waiting program changes are looked for
 // ============================================================================
-// A named constant for the 120 Hz polling mechanism. More frequent polling is not the same as sample-accurate restoration.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   The audio thread may not load a program itself. It leaves a note, and a timer looks for
+//   that note this many times per second.
+// WHO USES IT
+//   the timer of PluginProcessor.cpp.
+// HOW TO CHANGE IT
+//   rateHz. Higher is not automatically better: every look costs a little.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

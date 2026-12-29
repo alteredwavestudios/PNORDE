@@ -1,0 +1,70 @@
+#!/bin/bash
+# ============================================================================
+# build-mac.sh - builds PNORDE on a Mac, runs the tests, and packs it for other people
+# ============================================================================
+# WHAT IT DOES
+#   1. builds the AU (Logic, GarageBand), the VST3, the LV2 and the program, each for Apple Silicon AND Intel in one file
+#   2. runs every test, and Apple's own check of the AU (auval)
+#   3. signs them for "this computer only" and packs them: build-mac/dist/PNORDE-Mac.zip
+# HOW TO USE IT
+#   You need Xcode and CMake (brew install cmake). In a terminal, in the folder of PNORDE:
+#     bash scripts/build-mac.sh                 everything
+#     bash scripts/build-mac.sh --install       and copy the plug-ins into your own plug-in folders (needed for auval)
+#   JUCE_PATH=/path/to/JUCE uses a JUCE you have already.
+# BE CAREFUL
+#   PNORDE is written on Windows. Until somebody has used it in a DAW on a Mac, call the Mac version "untested".
+#   The signature is not one from Apple's developer programme, so people have to allow PNORDE once (READ ME in the ZIP).
+# ============================================================================
+set -euo pipefail
+cd "$(dirname "$0")/.."
+build=build-mac
+name="PNORDE - Dream Sequencer"
+made="$build/PnordeDreamSequencer_artefacts/Release"
+install=no; [[ "${1:-}" == "--install" ]] && install=yes
+[[ "$(uname)" == "Darwin" ]] || { echo "This script is for a Mac. On Windows: scripts/Build-And-Test.ps1"; exit 1; }
+[[ -n "${JUCE_PATH:-}" || -d third_party/JUCE/modules ]] || git submodule update --init --depth 1 third_party/JUCE
+
+echo "[1/4] Build"
+# The same switches as in Build-And-Test.ps1: every PNORDE_BUILD_..._TESTS in CMakeLists.txt.
+switches=(); while read -r one; do switches+=("-D$one=ON"); done < <(grep -oE '^option\(PNORDE_BUILD_[A-Z0-9_]+_TESTS' CMakeLists.txt | sed 's/option(//')
+cmake -S . -B "$build" -G Xcode "${switches[@]}" ${JUCE_PATH:+"-DPNORDE_JUCE_DIR=$JUCE_PATH"}
+tests=(); while read -r test only; do [[ "$test" == Pnorde* && "$only" != windows ]] && tests+=("$test"); done < tests/all-tests.txt
+cmake --build "$build" --config Release --parallel --target PnordeDreamSequencer_AU PnordeDreamSequencer_VST3 PnordeDreamSequencer_LV2 PnordeDreamSequencer_Standalone "${tests[@]}" -- -quiet
+
+echo "[2/4] Test"
+ulimit -s hard || true                       # some tests need much room for their own lists
+mkdir -p "$build/test-logs"; failed=()
+for test in "${tests[@]}"; do
+    exe=$(find "$build" -type f -perm +111 -path '*Release*' -name "$test" | head -1)
+    if [[ -n "$exe" ]] && "$exe" > "$build/test-logs/$test.txt" 2>&1; then echo "PASS: $test"
+    else echo "FAIL: $test"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test"); fi
+done
+rm -rf "$build/program-test"; mkdir -p "$build/program-test"
+"$made/Standalone/$name.app/Contents/MacOS/$name" "--self-test=$PWD/$build/program-test" || failed+=("the program itself")
+cat "$build/program-test/result.txt" || true
+for part in "AU/$name.component" "VST3/$name.vst3" "Standalone/$name.app"; do
+    lipo -info "$made/$part/Contents/MacOS/$name" | grep -q "x86_64" && lipo -info "$made/$part/Contents/MacOS/$name" | grep -q "arm64" || failed+=("$part is not for both kinds of Mac")
+done
+
+echo "[3/4] Sign"
+for part in "AU/$name.component" "VST3/$name.vst3" "LV2/$name.lv2" "Standalone/$name.app"; do codesign --force --deep --sign - "$made/$part"; done
+if [[ $install == yes ]]; then
+    mkdir -p ~/Library/Audio/Plug-Ins/{Components,VST3,LV2}
+    ditto "$made/AU/$name.component" ~/Library/Audio/Plug-Ins/Components/"$name.component"
+    ditto "$made/VST3/$name.vst3" ~/Library/Audio/Plug-Ins/VST3/"$name.vst3"
+    killall -9 AudioComponentRegistrar 2>/dev/null || true
+    auval -v aumu PnDr AlWS || failed+=("auval, Apple's check of the AU")
+fi
+[[ ${#failed[@]} -eq 0 ]] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
+
+echo "[4/4] Pack"
+pack="$build/dist/PNORDE for Mac"; rm -rf "$build/dist"; mkdir -p "$pack/Licences"
+for part in "AU/$name.component" "VST3/$name.vst3" "LV2/$name.lv2" "Standalone/$name.app"; do ditto "$made/$part" "$pack/$(basename "$part")"; done
+juce="${JUCE_PATH:-third_party/JUCE}"
+cp NOTICE.md LICENSE THIRD_PARTY_NOTICES.md third_party_licenses/Audiowide-OFL.txt "$pack/Licences/"
+for font in ChakraPetch JetBrainsMono; do cp "third_party/fonts/$font/OFL.txt" "$pack/Licences/$font-OFL.txt"; done
+find "$juce/modules" "$juce/LICENSE.md" -type f \( -name COPYING -o -name 'LICENSE*' \) | grep -vE '/(AAX|asio|oboe|typescript)/' | while read -r file; do
+    where=${file#"$juce"/}; cp "$file" "$pack/Licences/JUCE - ${where//\//_}.txt"; done
+cp docs/MAC.md "$pack/READ ME.md"
+(cd "$build/dist" && ditto -c -k --keepParent "PNORDE for Mac" PNORDE-Mac.zip)
+echo "ALL TESTS PASSED. Ready: $build/dist/PNORDE-Mac.zip"

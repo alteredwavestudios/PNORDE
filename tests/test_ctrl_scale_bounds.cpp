@@ -1,4 +1,5 @@
 #include "../Source/PnordeScaleDegreeEdit.h"
+#undef NDEBUG                // assert() has to work in a finished build, too
 #include <cassert>
 #include <iostream>
 
@@ -30,7 +31,7 @@ int main()
     int octaves[] {-2, 0, 3};
     assert(E::boundedGroupDelta(octaves, 3, -100000, -4, 4) == -2);
     assert(E::boundedGroupDelta(octaves, 3, 100000, -4, 4) == 1);
-    // For ALL scales (including EDO), accepted notes stay within +/-12.
+    // For ALL scales (including maqam), accepted notes stay within +/-12.
     for (int scale = 0; scale < PnordeScales::count; ++scale)
     {
         auto allowed = E::buildAllowedPitches(scale);

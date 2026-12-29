@@ -1,22 +1,22 @@
 // ============================================================================
-// PnordeScales.h — Scale interval definitions
+// PnordeScales.h - the scales
 // ============================================================================
-// Pitch-class masks and non-12-tone scale data; degree and key calculations must match the UI and generator.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Names and notes of the scales. More scales (maqam, makam, modes of melodic minor ...) are in PnordeTunings.h.
+// WHO USES IT
+//   PITCH, CHORD, every generator, the SCALE dial, chord names.
+// HOW TO CHANGE IT
+//   add new scales at the END of PnordeTunings.h, not here.
+// BE CAREFUL
+//   songs store the number of a scale, so the order can never change.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include "PnordeEDO.h"
+#include "PnordeTunings.h"
 
 // Keep the first 14 indices unchanged for v0.5.x presets and automation.
 // Quarter-tone modes are *approximations*, not full maqam intonation systems.
@@ -54,6 +54,7 @@ constexpr int legacyDegreeCount(int scaleIndex) noexcept
     return count;
 }
 
+// The old way of counting the notes of a scale. Only for songs that were made with it.
 constexpr int legacyDegreeSemitone(int scaleIndex, int degreeIndex) noexcept
 {
     if (scaleIndex < 0 || scaleIndex >= static_cast<int>(legacyMasks.size())
@@ -73,8 +74,10 @@ static_assert(legacyDegreeCount(8) == 9, "Historic Bebop mask has nine notes");
 static_assert(legacyDegreeCount(10) == 5, "Historic Pelog mask has five notes");
 
 constexpr int legacyCount = 14;
-constexpr int count = 34 + PnordeEDO::modeCount;
-static constexpr const char* names[count] = {
+constexpr int count = PnordeTunings::catalogueFirst + PnordeTunings::catalogueCount;
+// The scales with their own names here; 34..46 are reserved (they mean FREE) and
+// 47.. come from the catalogue in PnordeTunings.h.
+constexpr const char* baseNames[PnordeTunings::firstReserved] = {
     "Chromatic",
     "Major",
     "Minor",
@@ -109,22 +112,18 @@ static constexpr const char* names[count] = {
     "Double Harmonic Major",
     "Rast (quarter-tone approximation)",
     "Bayati (quarter-tone approximation)",
-    "17-EDO / Subminor Twilight",
-    "17-EDO / Neutral Nocturne",
-    "19-EDO / Velvet Minor",
-    "19-EDO / Bittersweet Major 7",
-    "22-EDO / Porcupine 7",
-    "22-EDO / Pajara-inspired",
-    "22-EDO / Unresolved Cloud",
-    "24-EDO / Neutral Minor",
-    "24-EDO / Quartertone Haze",
-    "24-EDO / Hijaz-inspired",
-    "31-EDO / Meantone Minor",
-    "31-EDO / Septimal Longing",
-    "31-EDO / Neutral Dream",
 };
+constexpr std::array<const char*, count> makeNames() noexcept
+{
+    std::array<const char*, count> out {};
+    for (int i = 0; i < count; ++i)
+        out[static_cast<std::size_t>(i)] = i < PnordeTunings::firstReserved ? baseNames[i] : PnordeTunings::tuning(i).name;
+    return out;
+}
+inline constexpr std::array<const char*, count> nameTable = makeNames();
+inline constexpr const char* const* names = nameTable.data();
 struct Scale { std::array<int, 8> offsetsTenths; int size; };
-static constexpr Scale extras[PnordeEDO::firstScaleIndex-legacyCount] = {
+static constexpr Scale extras[PnordeTunings::firstReserved-legacyCount] = {
     {{0, 20, 40, 70, 90, 0, 0, 0}, 5}, // Major Pentatonic,
     {{0, 30, 50, 70, 100, 0, 0, 0}, 5}, // Minor Pentatonic,
     {{0, 20, 50, 70, 100, 0, 0, 0}, 5}, // Egyptian Pentatonic,
@@ -149,9 +148,9 @@ static constexpr Scale extras[PnordeEDO::firstScaleIndex-legacyCount] = {
 // Quantise signed, tenths-of-a-semitone offsets around middle C.
 inline int quantiseExtra(int valueTenths, int octave, int keyPc, int scaleIndex) noexcept
 {
-    if (PnordeEDO::isMode(scaleIndex))
-        return PnordeEDO::quantiseTenths(valueTenths,octave,keyPc,scaleIndex);
-    if (scaleIndex < legacyCount || scaleIndex >= PnordeEDO::firstScaleIndex) return valueTenths;
+    if (PnordeTunings::isTuned(scaleIndex))
+        return PnordeTunings::quantiseTenths(valueTenths,octave,keyPc,scaleIndex);
+    if (scaleIndex < legacyCount || scaleIndex >= PnordeTunings::firstReserved) return valueTenths;
     const auto& shape = extras[static_cast<size_t>(scaleIndex-legacyCount)];
     const int baseTenths = (60 + octave*12)*10;
     const int target = baseTenths + valueTenths;

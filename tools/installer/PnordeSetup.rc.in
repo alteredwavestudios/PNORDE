@@ -1,0 +1,33 @@
+// What is inside "PNORDE Setup.exe". CMake fills in the places (tools/installer/CMakeLists.txt).
+#include <winver.h>
+1 RCDATA "@PNORDE_SETUP_BINARY@"
+2 RCDATA "@PNORDE_SETUP_INFO@"
+3 RCDATA "@PNORDE_SETUP_NOTICES@"
+// v1.0.0: the program, and the four files of the LV2 plug-in
+4 RCDATA "@PNORDE_SETUP_APP@"
+5 RCDATA "@PNORDE_SETUP_LV2@/PNORDE - Dream Sequencer.dll"
+6 RCDATA "@PNORDE_SETUP_LV2@/manifest.ttl"
+7 RCDATA "@PNORDE_SETUP_LV2@/dsp.ttl"
+8 RCDATA "@PNORDE_SETUP_LV2@/ui.ttl"
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @PNORDE_SETUP_VERSION_COMMAS@
+ PRODUCTVERSION @PNORDE_SETUP_VERSION_COMMAS@
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "Altered Wave Studios"
+      VALUE "FileDescription", "PNORDE Setup"
+      VALUE "FileVersion", "@PNORDE_SETUP_VERSION@"
+      VALUE "ProductName", "PNORDE - Dream Sequencer"
+      VALUE "ProductVersion", "@PNORDE_SETUP_VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

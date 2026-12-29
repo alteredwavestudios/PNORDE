@@ -98,7 +98,8 @@ int main()
         }
     for (int cc = -10; cc <= 140; ++cc)
     {
-        const int expected = cc >= 20 && cc <= 31 ? cc : 20;
+        const bool free = (cc >= 20 && cc <= 31) || (cc >= 102 && cc <= 119) || cc == 3 || cc == 9 || cc == 14 || cc == 15 || (cc >= 85 && cc <= 90 && cc != 88);      // v0.23.0
+        const int expected = free ? cc : 20;
         if (PnordeSafeCC::sanitise(cc) != expected)
             return fail("Custom CC whitelist changed", cc, 0, 0);
     }

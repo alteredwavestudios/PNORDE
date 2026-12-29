@@ -1,19 +1,21 @@
 // ============================================================================
-// PnordePresetFormat.h — PNORDE PresetFormat
+// PnordePresetFormat.h - what a .pnorde file looks like
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Eight letters (PNORDE1!), the length, a checksum, then the saved state. The checksum finds
+//   damaged files.
+// WHO USES IT
+//   savePreset() and loadPreset() in PluginEditor.cpp.
+// HOW TO CHANGE IT
+//   a new format needs new letters in `magic`; keep reading the old ones.
+// BE CAREFUL
+//   a file from the internet can contain anything: keep the size limits.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
 #include <JuceHeader.h>
+#include "PnordeStateLimits.h"
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -24,7 +26,7 @@
 // corruption detector, not a signature or a trust guarantee.
 namespace PnordePresetFormat
 {
-    constexpr size_t maxPayloadBytes = 4u * 1024u * 1024u;
+    constexpr size_t maxPayloadBytes = static_cast<size_t>(PnordeStateLimits::mostSongBytes);
     constexpr size_t headerBytes = 16u;
     constexpr size_t maxDiskBytes = maxPayloadBytes + headerBytes;
     constexpr std::array<juce::uint8, 8> magic {{
@@ -68,6 +70,7 @@ namespace PnordePresetFormat
         return true;
     }
 
+    // Checks a preset file before anything of it is used. false = damaged, or no preset.
     inline bool decode(const juce::MemoryBlock& stored, juce::MemoryBlock& payload)
     {
         const auto n = stored.getSize();

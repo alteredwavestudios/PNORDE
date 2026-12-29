@@ -1,15 +1,13 @@
 // ============================================================================
-// PnordeProgramLane.h — PNORDE ProgramLane
+// PnordeProgramLane.h - which cell the PROGRAM lane is on
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   A PROGRAM cell is OFF (0) or a Quick Program 1..4. This finds the cell for a clock tick.
+// WHO USES IT
+//   PluginProcessor.cpp.
+// HOW TO CHANGE IT
+//   activeIndex() is the cell playing now, completedIndex() the one that just ended.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

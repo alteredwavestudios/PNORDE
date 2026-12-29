@@ -1,15 +1,13 @@
 // ============================================================================
-// PnordeTempoGlide.h — PNORDE TempoGlide
+// PnordeTempoGlide.h - glide lengths that follow the tempo
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   0..100 % of a step, turned into beats.
+// WHO USES IT
+//   glides of controllers, pan and pressure.
+// HOW TO CHANGE IT
+//   durationBeats() is the whole rule.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

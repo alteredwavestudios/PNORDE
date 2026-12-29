@@ -1,15 +1,16 @@
 // ============================================================================
-// PnordeProgramRequests.h — Quick Program requests
+// PnordeProgramRequests.h - the note the audio thread leaves
 // ============================================================================
-// A tiny handoff between audio timing and the slower message thread. Do not change ordering/thread rules casually.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Packs "please load program 3" into one number, together with a counter. When the user has
+//   picked a program by hand in the meantime, the older note is ignored.
+// WHO USES IT
+//   PluginProcessor.cpp: pack() on the audio thread, unpack() on the timer.
+// HOW TO CHANGE IT
+//   normally never.
+// BE CAREFUL
+//   changing the layout or the order can bring back programs that jump by themselves.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

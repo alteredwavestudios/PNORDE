@@ -1,0 +1,27 @@
+# Builds and tests PNORDE on one of GitHub's Macs, because it is written on Windows.
+# It starts for every pull request, and by hand: Actions > "Mac" > Run workflow. The ZIP is at the bottom of the finished run.
+name: Mac
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: bash scripts/build-mac.sh --install
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: PNORDE-Mac
+          path: build-mac/dist/PNORDE-Mac.zip
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: what-the-tests-said
+          path: build-mac/test-logs

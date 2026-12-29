@@ -1,15 +1,16 @@
 // ============================================================================
-// PnordePatternLibrary.h — PNORDE PatternLibrary
+// PnordePatternLibrary.h - ready-made gate, velocity, pan and slide patterns
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Each function fills 128 cells from a pattern number and a seed (the same seed always
+//   gives the same result).
+// WHO USES IT
+//   the GENERATE menu, the factory presets, the generators.
+// HOW TO CHANGE IT
+//   add a `case` and raise the count at the top (gateCount, velocityCount ...).
+// BE CAREFUL
+//   add new patterns at the end, so the numbers in the presets keep their meaning.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
@@ -24,32 +25,9 @@ namespace PnordePatternLibrary
 {
 constexpr int gateCount = 12;
 constexpr int velocityCount = 10;
-constexpr const char* gateNames[gateCount] = {
-    "Trance Four-on-the-Floor", "Trance Offbeat", "Melodic Techno 3-3-2",
-    "House Syncopation", "UK Garage Skips", "Breakbeat Push",
-    "Euclidean 5/16", "Euclidean 7/16", "Ambient Sparse",
-    "Dotted Pulse", "Polyrhythm 5 against 4", "Acid Sixteenths"
-};
-constexpr const char* velocityNames[velocityCount] = {
-    "Trance Pump", "House Backbeat", "Ambient Breathing", "Humanised Soft",
-    "Techno Accents", "Broken Beat", "Rolling Triplets", "Odd Accent 5",
-    "Crescendo", "Decrescendo"
-};
 inline std::uint32_t hash(std::uint32_t x) noexcept;
 constexpr int panCount = 12;
 constexpr int slideCount = 10;
-constexpr const char* panNames[panCount] = {
-    "Ambient - Slow Orbit", "Ambient - Gentle Sway", "Ambient - Return to Centre",
-    "Ambient - Long L/R Drift", "Trance - Alternating Bars", "Progressive - Crescent",
-    "House - Offbeat Pan", "Garage - Synco-Pan", "Techno - 5-Step Orbit",
-    "Experimental - Spiral", "Arpeggio - Ascending Stereo", "Dream - Tidal Breathing"
-};
-constexpr const char* slideNames[slideCount] = {
-    "Instant (0%)", "Soft 10% Approach", "Ambient 25% Approach",
-    "Half-Beat Swoop", "Full-Gate Portamento", "Trance Short Slides",
-    "Syncopated Approaches", "Odd-Polyrhythm Glide", "Crescendo Slide",
-    "Breathing Rubato"
-};
 // A pan recipe returns both its stereo position (CC10 0..127, 64 centre)
 // and optional tempo-relative glide 0..100%.  Stereo pan is NOT binaural 3D.
 inline void pans(std::array<int,128>& positions, std::array<int,128>& glide,
@@ -84,6 +62,7 @@ inline void pans(std::array<int,128>& positions, std::array<int,128>& glide,
         glide[index] = glidePct;
     }
 }
+// Fills SLIDE with one of the ready-made patterns.
 inline void slides(std::array<int,128>& values, int length, int choice,
                    std::uint32_t seed) noexcept
 {
@@ -131,6 +110,7 @@ inline void gates(std::array<bool,128>& out, int length, int choice,
             ? (base && (noise % 5 != 0)) || ((noise % 23) == 0) : base;
     }
 }
+// Fills VELOCITY with one of the ready-made patterns.
 inline void velocities(std::array<int,128>& out, int length, int choice,
                        std::uint32_t seed) noexcept
 {
@@ -155,37 +135,6 @@ inline void velocities(std::array<int,128>& out, int length, int choice,
         }
         if (choice != 3 && choice != 8 && choice != 9) value += jitter;
         out[static_cast<std::size_t>(i)] = value < 1 ? 1 : value > 100 ? 100 : value;
-    }
-}
-
-constexpr int aftertouchCount = 8;
-constexpr const char* aftertouchNames[aftertouchCount] {
-    "Breathing swell", "Offbeat accents", "Rising pressure",
-    "Falling pressure", "Alternating pulses", "Sine waves",
-    "Sparse gestures", "Organic drift"
-};
-inline void aftertouch(std::array<int, 128>& out, int length, int choice,
-                       std::uint32_t seed) noexcept
-{
-    if (length < 1 || length > 128 || choice < 0 || choice >= aftertouchCount) return;
-    for (int i = 0; i < length; ++i)
-    {
-        const int group = i % 16;
-        const auto noise = hash(seed + static_cast<std::uint32_t>(i * 8677 + 31));
-        int v = 0;
-        switch (choice)
-        {
-            case 0: v = static_cast<int>(40 + 38 * (0.5 - 0.5 * std::cos(i * 0.39))); break;
-            case 1: v = group % 4 == 2 ? 94 : group % 4 == 0 ? 55 : 8; break;
-            case 2: v = 8 + group * 6; break;
-            case 3: v = 98 - group * 6; break;
-            case 4: v = (i % 2 == 0) ? 86 : 10; break;
-            case 5: v = static_cast<int>(50 + 44 * std::sin(i * 0.25)); break;
-            case 6: v = (noise % 7 == 0) ? 75 + static_cast<int>(noise % 26) : 0; break;
-            case 7: v = static_cast<int>(45 + 23 * std::sin(i * 0.45)
-                      + static_cast<int>(noise % 33) - 16); break;
-        }
-        out[static_cast<std::size_t>(i)] = std::max(0, std::min(100, v));
     }
 }
 

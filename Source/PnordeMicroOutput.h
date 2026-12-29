@@ -1,19 +1,20 @@
 // ============================================================================
-// PnordeMicroOutput.h — PNORDE MicroOutput
+// PnordeMicroOutput.h - how notes between the piano keys are sent
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Rast, Bayati, FREE and similar scales need notes a piano does not have. This file decides
+//   which bend range and which MIDI channel carry them, and how long a SLIDE takes.
+// WHO USES IT
+//   PluginProcessor and the output menu.
+// HOW TO CHANGE IT
+//   isMicrotonalScale() lists the scales that need it.
+// BE CAREFUL
+//   full MPE and tuning files live in PnordeTuningOutput.h; this is the simple path.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
-#include "PnordeEDO.h"
+#include "PnordeTunings.h"
 // Host-safe, testable microtonal output policy. Never alter saved pn_bend when
 // temporarily selecting a microtonal tuning: legacy projects regain their
 // user-selected bend range immediately on returning to ordinary 12-TET.
@@ -24,9 +25,10 @@ constexpr int experimentalMPE = 1;
 constexpr int legacySlide = 2; // Saved-state alias: now identical to standard.
 constexpr int microtonalBendSemitones = 2;
 // Free 0.1 allows fractional semitones; Rast and Bayati have quarter-tones.
-// All current EDO modes also use fractional semitone output.
+// So do the maqam, makam, slendro-like and Thai-like scales.
 constexpr bool isMicrotonalScale(int index) noexcept
-{ return index == 13 || index == 32 || index == 33 || PnordeEDO::isMode(index); }
+{ return index == PnordeTunings::freeScale || index == 32 || index == 33
+         || PnordeTunings::isReserved(index) || PnordeTunings::isMicrotonal(index); }
 constexpr bool mpeEnabled(bool microtonal, int mode) noexcept
 { return microtonal && mode == experimentalMPE; }
 constexpr int bendRange(bool microtonal, int /*mode*/, int traditionalRange) noexcept

@@ -6,6 +6,7 @@
 #include "../Source/PnordeRelativePitch.h"
 #include <array>
 #include <algorithm>
+#undef NDEBUG                // assert() has to work in a finished build, too
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -50,7 +51,7 @@ int main()
             assert(v >= -120 && v <= 120);
             if (i) assert(actual[static_cast<std::size_t>(i-1)] < v);
             const double snapped = R::displaySemitones(v, scale);
-            // EDO values may have been rounded to the closest 0.1 semitone.
+            // Maqam values may have been rounded to the closest 0.1 semitone.
             assert(std::abs(v / 10.0 - snapped) <= 0.050001);
             // Shifting by +/-12 semitones must be another legal note unless
             // the shift would leave the permitted pitch lane range.
@@ -72,7 +73,7 @@ int main()
             expected.erase(std::unique(expected.begin(), expected.end()), expected.end());
             assert(expected == actual);
         }
-        if (scale >= 14 && scale < PnordeEDO::firstScaleIndex)
+        if (scale >= 14 && scale < PnordeTunings::firstReserved)
         {
             const auto& shape = PnordeScales::extras[static_cast<size_t>(scale - 14)];
             for (int octave = -1; octave <= 0; ++octave)
@@ -82,13 +83,12 @@ int main()
                     assert(std::binary_search(actual.begin(), actual.end(), v));
                 }
         }
-        if (PnordeEDO::isMode(scale))
+        if (PnordeTunings::isTuned(scale))
         {
-            const auto& mode = PnordeEDO::mode(scale);
             for (int octave = -1; octave <= 0; ++octave)
-                for (int degree : mode.degrees)
+                for (int degree = 0; degree < PnordeTunings::sizeOf(scale); ++degree)
                 {
-                    int v = static_cast<int>(std::lround(120 * octave + 120.0 * degree / mode.edo));
+                    const int v = static_cast<int>(std::lround(120 * octave + 10.0 * PnordeTunings::degreeSemitones(scale, degree)));
                     assert(std::binary_search(actual.begin(), actual.end(), v));
                 }
         }
@@ -106,5 +106,5 @@ int main()
     assert(major.values[static_cast<std::size_t>(E::nearestIndex(major, 70) + 1)] == 90);
     assert(major.values[static_cast<std::size_t>(E::nearestIndex(major, 0) - 1)] == -10);
     std::cout << "PASSED: all " << total << " scales; positive/negative octaves, "
-              << "all degrees, sixth, keys, EDO and editable bounds.\n";
+              << "all degrees, sixth, keys, maqam and editable bounds.\n";
 }

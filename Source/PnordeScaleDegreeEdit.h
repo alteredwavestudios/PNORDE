@@ -1,15 +1,13 @@
 // ============================================================================
-// PnordeScaleDegreeEdit.h — PNORDE ScaleDegreeEdit
+// PnordeScaleDegreeEdit.h - moving a whole melody inside the scale
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   CTRL+drag in the PITCH lane: every cell moves the same number of scale steps, not semitones.
+// WHO USES IT
+//   the mouse code of PluginEditor.
+// HOW TO CHANGE IT
+//   the list of allowed pitches is built once when the mouse goes down.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
@@ -65,6 +63,7 @@ namespace PnordeScaleDegreeEdit
     // The fixed-size array does not allocate memory or interfere with MIDI.
     inline AllowedPitches buildAllowedPitches(int scale) noexcept
     {
+        scale = PnordeTunings::effective(scale);   // a reserved number means FREE
         AllowedPitches result;
         const auto addNote = [&](double semitones)
         {
@@ -85,18 +84,16 @@ namespace PnordeScaleDegreeEdit
             return result;
         }
 
-        // The EDO modes use a fixed number of divisions per octave,
-        // possibly falling BETWEEN the keys of a piano.
-        if (PnordeEDO::isMode(scale))
+        // Catalogue scales: jazz scales and maqam / makam tunings.
+        if (PnordeTunings::isTuned(scale))
         {
-            const auto& mode = PnordeEDO::mode(scale);
             for (int octave = -2; octave <= 2; ++octave)
-                for (int degree : mode.degrees)
-                    addNote(12.0 * octave + 12.0 * degree / mode.edo);
+                for (int d = 0; d < PnordeTunings::sizeOf(scale); ++d)
+                    addNote(12.0 * octave + PnordeTunings::degreeSemitones(scale, d));
         }
         // The extra named scales store semitones multiplied by ten.
         else if (scale >= PnordeScales::legacyCount &&
-                 scale < PnordeEDO::firstScaleIndex)
+                 scale < PnordeTunings::firstReserved)
         {
             const auto& mode = PnordeScales::extras[
                 static_cast<std::size_t>(scale - PnordeScales::legacyCount)];

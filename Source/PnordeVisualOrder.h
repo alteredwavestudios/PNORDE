@@ -1,15 +1,15 @@
 // ============================================================================
-// PnordeVisualOrder.h — PNORDE VisualOrder
+// PnordeVisualOrder.h - the order of the optional lanes on the screen
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Checks and repairs the list that says which lane is drawn where.
+// WHO USES IT
+//   PluginProcessor.cpp, which stores the order in the song. The order of ALL lanes is in PnordeFullLaneOrder.h.
+// HOW TO CHANGE IT
+//   normally never.
+// BE CAREFUL
+//   moving a lane on the screen must not change its number: automation is tied to the number.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
@@ -43,6 +43,7 @@ struct PnordeVisualOrder final
         return seen == ((1u << count) - 1u);
     }
 
+    // Takes a lane out of the list and puts it in at another place. false = this cannot be done.
     static bool move(Rows& rows, int fromRow, int toRow) noexcept
     {
         if (!valid(rows) || fromRow < firstRow || fromRow >= firstRow + count ||

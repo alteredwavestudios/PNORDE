@@ -1,15 +1,16 @@
 // ============================================================================
-// PnordeMidiBlackBox.h — Optional MIDI flight recorder
+// PnordeMidiBlackBox.h - a flight recorder for MIDI
 // ============================================================================
-// Tracks a bounded history of MIDI emitted by PNORDE. It cannot observe a receiving synth voice, volume, or host CPU. Audio-thread writes must remain allocation-free.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Remembers the last few hundred MIDI messages PNORDE sent, to find out why a note hangs.
+//   It cannot hear the synth: it only knows what was sent.
+// WHO USES IT
+//   PluginProcessor writes, Settings > Developer reads.
+// HOW TO CHANGE IT
+//   the size of the memory and the list of counted messages are at the top.
+// BE CAREFUL
+//   off unless the user switches it on. The audio thread is the only writer.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

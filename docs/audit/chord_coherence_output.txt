@@ -1,0 +1,138 @@
+﻿Builder chords (inversion 0): 2304
+  grid shows 'N' fallback: 852
+  grid name != builder name: 1836
+Advanced voicings evaluated: 31560 valid, 2640 invalid
+  unnamed on grid: 10381
+  grid root != chosen root: 11910
+  Jazz shell                 permitted= 1512 invalid=    0 unnamed=    0
+  Rootless A                 permitted= 1512 invalid=    0 unnamed=  528
+  Rootless B                 permitted= 1512 invalid=  288 unnamed=  492
+  Drop 2                     permitted= 2232 invalid=  252 unnamed=  768
+  Drop 3                     permitted= 2232 invalid=   24 unnamed=  840
+  Wide / spread              permitted= 2304 invalid=    0 unnamed=  852
+  Octave doubling            permitted= 2304 invalid=    0 unnamed=  852
+  Guide tones                permitted= 1512 invalid=    0 unnamed= 1512
+  Drop 2 + 4                 permitted= 2232 invalid=  180 unnamed=  792
+  Quartal stack              permitted= 2304 invalid=  804 unnamed=    0
+  So What (modal)            permitted=  720 invalid=    0 unnamed=    0
+  Quintal stack              permitted= 2304 invalid=  804 unnamed=    0
+  Close cluster              permitted= 2304 invalid=    0 unnamed=  852
+  Guitar comp (6 strings)    permitted= 2304 invalid=    0 unnamed=  791
+  Guitar shell (6 strings)   permitted= 2304 invalid=  288 unnamed=  948
+  Ukulele (4 strings)        permitted= 2304 invalid=    0 unnamed=  302
+  Organ block / double       permitted= 2304 invalid=    0 unnamed=  852
+
+Root-C mismatches (builder -> grid):
+  C(♯11)               -> 4N
+  C11sus4                -> C9sus4
+  C11sus4(♭13)         -> A♯13/C
+  C11sus4(♭9)          -> A♯m6/9/C
+  C11sus4(♭9,♭13)    -> A♯m13/C
+  C11sus4(♯9)          -> F9sus4/C
+  C11sus4(♯9,♭13)    -> G♯Δ13/C
+  C13(♭5)              -> 6N
+  C13(♭9)              -> 6N
+  C13(♭9,♭5)         -> F♯7♯9♯11/C
+  C13(♭9,♯11)        -> 7N
+  C13(♭9,♯11,♭5)   -> F♯7♯9♯11/C
+  C13(♯11)             -> 7N
+  C13(♯11,♭5)        -> 7N
+  C13(♯9)              -> 6N
+  C13(♯9,♭5)         -> 6N
+  C13(♯9,♯11)        -> 7N
+  C13(♯9,♯11,♭5)   -> 7N
+  C13sus4                -> A♯Δ13/C
+  C13sus4(♭9)          -> A7alt/C
+  C13sus4(♭9,♯11)    -> 7N
+  C13sus4(♯11)         -> 7N
+  C13sus4(♯9)          -> F11/C
+  C13sus4(♯9,♯11)    -> 7N
+  C6(♯11)              -> Am13/C
+  C6/9                   -> C6
+  C6/9(♯11)            -> D11/C
+  C7(♭13,♭5)         -> 5N
+  C7(♭9,♭13)         -> C7♭9♭13
+  C7(♭9,♭13,♭5)    -> 6N
+  C7(♭9,♭5)          -> C7♭9♯11
+  C7(♭9,♯11)         -> C7♭9♯11
+  C7(♭9,♯11,♭13)   -> 7N
+  C7(♭9,♯11,♭13,♭5) -> 7N
+  C7(♭9,♯11,♭5)    -> C7♭9♯11
+  C7(♭9,♯11,♯5)    -> 6N
+  C7(♭9,♯5)          -> C7♭9♭13
+  C7(♯11,♭13)        -> 6N
+  C7(♯11,♭13,♭5)   -> 6N
+  C7(♯11,♭5)         -> C7♯11
+  C7(♯11,♯5)         -> 5N
+  C7(♯9,♭13)         -> C7♯9♭13
+  C7(♯9,♭13,♭5)    -> 6N
+  C7(♯9,♭5)          -> C7♯9♯11
+  C7(♯9,♯11)         -> C7♯9♯11
+  C7(♯9,♯11,♭13)   -> 7N
+  C7(♯9,♯11,♭13,♭5) -> 7N
+  C7(♯9,♯11,♭5)    -> C7♯9♯11
+  C7(♯9,♯11,♯5)    -> 6N
+  C7(♯9,♯5)          -> C7♯9♭13
+  C7sus4(♭13)          -> G♯Δ13/C
+  C7sus4(♭9)           -> A♯m6/9/C
+  C7sus4(♭9,♭13)     -> A♯m13/C
+  C7sus4(♭9,♯11)     -> 6N
+  C7sus4(♭9,♯11,♭13) -> 7N
+  C7sus4(♯11)          -> 5N
+  C7sus4(♯11,♭13)    -> 6N
+  C7sus4(♯9)           -> F9sus4/C
+  C7sus4(♯9,♭13)     -> G♯Δ13/C
+  C7sus4(♯9,♯11)     -> 6N
+  C7sus4(♯9,♯11,♭13) -> 7N
+  C7♭5                 -> C7♯11
+  C7♯5                 -> C7♭13
+  C9(♭13)              -> 6N
+  C9(♭13,♭5)         -> 6N
+  C9(♭5)               -> 5N
+  C9(♯11)              -> 6N
+  C9(♯11,♭13)        -> 7N
+  C9(♯11,♭13,♭5)   -> 7N
+  C9(♯11,♭5)         -> 6N
+  C9(♯11,♯5)         -> 6N
+  C9(♯5)               -> 5N
+  C9sus4(♭13)          -> A♯13/C
+  C9sus4(♯11)          -> 6N
+  C9sus4(♯11,♭13)    -> 7N
+  Cadd13                 -> C6/9
+  Cadd13(♯11)          -> D11/C
+  Cadd9(♯11)           -> D11/C
+  Cm(♯11)              -> 4N
+  Cm11                   -> F9sus4/C
+  Cm13                   -> F11/C
+  Cm13(♯11)            -> 7N
+  Cm6(♯11)             -> 5N
+  Cm6/9                  -> F13/C
+  Cm6/9(♯11)           -> 7N
+  Cm7(♯11)             -> 5N
+  Cm9(♯11)             -> 6N
+  Cmadd11                -> D♯Δ13/C
+  Cmadd13                -> F13/C
+  Cmadd13(♯11)         -> 6N
+  Cmadd9(♯11)          -> 5N
+  CmΔ11                 -> 6N
+  CmΔ13                 -> 7N
+  CmΔ13(♯11)          -> 7N
+  CmΔ7(♯11)           -> 5N
+  CmΔ9(♯11)           -> 6N
+  Csus2                  -> G9sus4/C
+  Csus2(♯11)           -> 6N
+  Csus4                  -> G9sus4/C
+  Csus4(♯11)           -> 6N
+  CΔ13                  -> Am9/C
+  CΔ13(♯11)           -> D13/C
+  CΔ7(♯11)            -> 5N
+  CΔ9(♯11)            -> D13/C
+
+Major6 + 13 only -> 'C6/9'
+Major + 9 + 13 -> 'Cadd13'
+C6/9 1st inv 'C6/9/E' + bass D -> 'C6/D'
+C/E + bass C -> 'C/E'
+G13 close: 55 59 62 65 69 76 
+G13 Drop2: 55 57 59 62 65 76 
+G13 RootlessA: 59 62 65 69 76  span=17
+E major guitar comp: 56 59 64 

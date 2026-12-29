@@ -1,15 +1,16 @@
 // ============================================================================
-// PnordeDeveloperStats.h — Opt-in performance counters
+// PnordeDeveloperStats.h - stopwatches for developers
 // ============================================================================
-// Stores elapsed timings and event counts as atomic counters so the UI can read approximate snapshots without blocking the audio callback.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Counts how long audio blocks and program changes take. Shown in Settings > Developer.
+//   Switched off, it costs nothing.
+// WHO USES IT
+//   PluginProcessor writes the numbers, the settings window reads them.
+// HOW TO CHANGE IT
+//   add a counter to Snapshot, then fill it where the thing happens.
+// BE CAREFUL
+//   only counters here: no text and no files, because the audio thread writes them.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
@@ -63,6 +64,7 @@ public:
         // temporary and never changes actual musical or project state.
         measuring.store(on, std::memory_order_release);
     }
+    // Counts from zero again.
     void reset() noexcept
     {
         audioBlocks.store(0); audioTotalUs.store(0); audioPeakUs.store(0);
@@ -94,6 +96,7 @@ public:
         programRequests.fetch_add(1, std::memory_order_relaxed);
         if (overwrote) overwrittenRequests.fetch_add(1, std::memory_order_relaxed);
     }
+    // A program was changed: how long it waited and how long it took.
     void recordSwitch(int from, int to, int source,
                       std::uint64_t queueUs, std::uint64_t restoreUs,
                       bool success) noexcept
@@ -131,6 +134,7 @@ public:
         if (!enabled()) return;
         lastParameterReplaceUs.store(elapsedUs, std::memory_order_relaxed);
     }
+    // All numbers at this moment, for the window that shows them.
     Snapshot snapshot() const noexcept
     {
         Snapshot s;

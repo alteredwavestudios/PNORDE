@@ -1,5 +1,6 @@
 #include "../Source/PnordePlayback.h"
 #include <array>
+#undef NDEBUG                // assert() has to work in a finished build, too
 #include <cassert>
 #include <cstdint>
 #include <iostream>

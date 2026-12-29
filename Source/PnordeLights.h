@@ -1,19 +1,23 @@
 // ============================================================================
-// PnordeLights.h — PNORDE Lights
+// PnordeLights.h - the glow
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Draws the light of a playing step, a pressed cell, a halo. The strength comes from the
+//   musical clock, so lights flash in time.
+// WHO USES IT
+//   PluginEditor.cpp while painting lanes.
+// HOW TO CHANGE IT
+//   pulse() sets how fast a light fades; draw() and cellHalo() set how it looks.
+// BE CAREFUL
+//   one light costs little, 500 cost a lot: only draw lights that are actually lit.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
+#include "PnordeFonts.h"
 #include <JuceHeader.h>
+#include "PnordeStyle.h"
+#include "PnordePictures.h"
 #include <cmath>
 
 // Message-thread-only, allocation-free drawing helpers. No timer or transport
@@ -74,17 +78,14 @@ struct PnordeLights final
         const float p = juce::jlimit(0.0f, 1.0f, pulseStrength);
         const float gain = juce::jlimit(0.0f, 1.0f, strength);
         if (p < 0.025f || gain < 0.01f) return;
+        // v0.24.0: a remembered picture instead of a new gradient every time (PnordePictures.h). Its whiteness has 12 steps.
         const auto lit = colour.withMultipliedSaturation(1.30f)
-                               .interpolatedWith(juce::Colours::white, p * 0.30f);
+                               .interpolatedWith(juce::Colours::white, std::round(p * 12.0f) / 12.0f * 0.30f);
         const float radius = juce::jmax(10.0f, rect.getWidth() * (0.95f + 0.46f * gain));
         const auto centre = rect.getCentre();
-        juce::ColourGradient halo(lit.withAlpha(juce::jlimit(0.0f, 0.80f,
-                                p * gain * (0.48f + darkness * 0.32f))),
-                                   centre.x, centre.y,
-                                   lit.withAlpha(0.0f), centre.x + radius, centre.y, true);
-        halo.addColour(0.33, lit.withAlpha(juce::jlimit(0.0f, 0.45f, p * gain * 0.20f)));
-        g.setGradientFill(halo);
-        g.fillEllipse(centre.x-radius, centre.y-radius, radius*2.0f, radius*2.0f);
+        const float middle = juce::jlimit(0.0f, 0.80f, 0.48f + darkness * 0.32f);
+        const PnordePictures::Shared pictures;
+        pictures->drawLight(g, centre, radius, lit, p * gain * middle, 0.20f / middle, 0.33f);
     }
 
     // Low-cost emissive cell pass. Invoked AFTER the global dimmer, so both
@@ -102,7 +103,7 @@ struct PnordeLights final
         const float alpha = juce::jlimit(0.0f, 0.66f,
             0.16f + dark * 0.07f + motion * (0.31f + dark * 0.10f));
         g.setColour(colour.withAlpha(alpha));
-        g.fillRoundedRectangle(rect.reduced(0.8f), 4.0f);
+        g.fillRoundedRectangle(rect.reduced(0.8f), PnordeStyle::cellRadius);
         if (motion > 0.025f || enabled)
         {
             const float edge = juce::jlimit(0.0f, 0.86f,
@@ -110,15 +111,13 @@ struct PnordeLights final
                 motion * (0.41f + dark * 0.12f));
             g.setColour(colour.interpolatedWith(juce::Colours::white,
                 motion * 0.30f).withAlpha(edge));
-            g.drawRoundedRectangle(rect.reduced(0.8f), 4.0f, 1.0f);
+            g.drawRoundedRectangle(rect.reduced(0.8f), PnordeStyle::cellRadius, 1.0f);
         }
     }
 
-    static void cellFill(juce::Graphics& g, juce::Rectangle<float> bar,
-                         juce::Colour colour, float darkness,
-                         float travellingGlow, float beatPulse)
+    // The colour of a value bar above the dimmer. The hits of a RATCHET cell use it, too (v0.24.1).
+    static juce::Colour fillLight(juce::Colour colour, float darkness, float travellingGlow, float beatPulse) noexcept
     {
-        if (bar.isEmpty() || bar.getWidth() < 0.1f || bar.getHeight() < 0.1f) return;
         const float dark = juce::jlimit(0.0f, 0.75f, darkness);
         const float motion = juce::jlimit(0.0f, 1.0f, travellingGlow);
         const float pulse = juce::jlimit(0.0f, 1.0f, beatPulse);
@@ -128,9 +127,19 @@ struct PnordeLights final
         // theme hue instead of washing the bar out towards white.
         auto lit = colour.withMultipliedSaturation(1.0f + dark * 0.35f)
                          .brighter(dark * (0.28f + motion * 0.14f));
+        // v0.24.1: a deep blue or purple is dull above the dimmer. In dark mode every bar gets at least this much light.
+        const float light = (0.299f * lit.getFloatRed() + 0.587f * lit.getFloatGreen() + 0.114f * lit.getFloatBlue()), least = 0.54f * dark / 0.75f;
+        if (light < least) lit = lit.interpolatedWith(juce::Colours::white, (least - light) / (1.0f - light));
         lit = lit.interpolatedWith(juce::Colours::white,
             juce::jlimit(0.0f, 0.70f, pulse * 0.42f + motion * 0.06f));
-        g.setColour(lit.withAlpha(alpha));
+        return lit.withAlpha(alpha);
+    }
+    static void cellFill(juce::Graphics& g, juce::Rectangle<float> bar,
+                         juce::Colour colour, float darkness,
+                         float travellingGlow, float beatPulse)
+    {
+        if (bar.isEmpty() || bar.getWidth() < 0.1f || bar.getHeight() < 0.1f) return;
+        g.setColour(fillLight(colour, darkness, travellingGlow, beatPulse));
         g.fillRoundedRectangle(bar, juce::jmin(3.0f, bar.getHeight() * 0.5f));
     }
 
@@ -157,10 +166,10 @@ struct PnordeLights final
                 const int radius = spread >= 3 ? shell * 2 : shell;
                 const float alpha = (0.032f + d * 0.055f) * p / shell;
                 g.setColour(colour.withAlpha(alpha));
-                g.drawText(value, bounds.translated(-radius, 0), alignment);
-                g.drawText(value, bounds.translated(radius, 0), alignment);
-                g.drawText(value, bounds.translated(0, -radius), alignment);
-                g.drawText(value, bounds.translated(0, radius), alignment);
+                PnordeText::draw(g, value, bounds.translated(-radius, 0), alignment);
+                PnordeText::draw(g, value, bounds.translated(radius, 0), alignment);
+                PnordeText::draw(g, value, bounds.translated(0, -radius), alignment);
+                PnordeText::draw(g, value, bounds.translated(0, radius), alignment);
             }
         }
         // Emissive core goes on top of DARKNESS. Theme colour is retained,
@@ -169,7 +178,7 @@ struct PnordeLights final
             juce::jlimit(0.0f, 0.73f, 0.18f + p * (0.26f + d * 0.42f)));
         g.setColour(core.withAlpha(juce::jlimit(0.0f, 1.0f,
             0.68f + p * 0.25f + d * 0.08f)));
-        g.drawText(value, bounds, alignment);
+        PnordeText::draw(g, value, bounds, alignment);
     }
 
     // Saturated, extra-wide one-off sign glow: intended for the footer credit.
@@ -190,13 +199,13 @@ struct PnordeLights final
             for (int dx : { -1, 0, 1 })
                 for (int dy : { -1, 0, 1 })
                     if (dx != 0 || dy != 0)
-                        g.drawText(name, bounds.translated(dx * radius, dy * radius),
+                        PnordeText::draw(g, name, bounds.translated(dx * radius, dy * radius),
                                    juce::Justification::centredRight);
         }
         // Coloured centre preserves strong saturation at maximum darkness.
         g.setColour(glowColour.interpolatedWith(juce::Colours::white,
             0.15f + p * 0.29f).withAlpha(0.94f));
-        g.drawText(name, bounds, juce::Justification::centredRight);
+        PnordeText::draw(g, name, bounds, juce::Justification::centredRight);
     }
 
     static float offsetPulse(float phase, float phaseOffset, double stepMs) noexcept
@@ -215,9 +224,10 @@ struct PnordeLights final
             juce::MathConstants<float>::twoPi * x);
     }
 
+    // A line of light around a cell.
     static void outline(juce::Graphics& g, juce::Rectangle<float> rect,
                         juce::Colour colour, float intensity, float darkness,
-                        float radius = 5.0f)
+                        float radius = PnordeStyle::cellRadius + 1.0f)
     {
         const float p = juce::jlimit(0.0f, 1.0f, intensity);
         if (p < 0.01f || rect.isEmpty()) return;

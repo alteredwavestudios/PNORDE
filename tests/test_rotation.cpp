@@ -4,6 +4,7 @@
 // rewriting the original arrays. Going back to zero returns the exact order.
 #include "../Source/PnordeRotation.h"
 #include <array>
+#undef NDEBUG                // assert() has to work in a finished build, too
 #include <cassert>
 #include <iostream>
 

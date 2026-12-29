@@ -1,15 +1,16 @@
 // ============================================================================
-// PnordeGlobalReverse.h — PNORDE GlobalReverse
+// PnordeGlobalReverse.h - the REVERSE button
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Makes every lane walk backwards from the step it is on right now, without a jump.
+//   Each lane keeps an offset so the step at the moment of the click stays the same.
+// WHO USES IT
+//   PluginProcessor.h (one Phase object) and the drawing of the playheads.
+// HOW TO CHANGE IT
+//   position() is the only formula that matters: reversed time plus the offset.
+// BE CAREFUL
+//   the direction dials of the lanes are not touched; both work together.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

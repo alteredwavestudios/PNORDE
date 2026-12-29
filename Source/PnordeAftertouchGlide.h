@@ -1,15 +1,16 @@
 // ============================================================================
-// PnordeAftertouchGlide.h — PNORDE AftertouchGlide
+// PnordeAftertouchGlide.h - how long a PRESSURE cell takes to reach its value
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Turns the glide setting of a PRESSURE (aftertouch) cell into a length in beats.
+//   -1 = automatic, 0..100 = percent of the step, 101..201 = old songs that stored seconds.
+// WHO USES IT
+//   PluginProcessor.cpp, while it plays the PRESSURE lane.
+// HOW TO CHANGE IT
+//   durationBeats() holds the whole rule.
+// BE CAREFUL
+//   the three ranges are stored in old songs. Keep their meaning.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

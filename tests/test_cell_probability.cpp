@@ -1,4 +1,5 @@
 #include "../Source/PnordeProbability.h"
+#undef NDEBUG                // assert() has to work in a finished build, too
 #include <cassert>
 #include <cstdint>
 #include <iostream>

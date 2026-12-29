@@ -1,0 +1,178 @@
+# From PNORDE to your synth
+
+PNORDE makes **notes and controller movements** (MIDI). Your synth makes the sound. This page shows how to connect the two in
+different DAWs, and how to let the MACRO lanes turn the knobs of your synth.
+
+- [The idea](#the-idea)
+- [1. Notes: your DAW, step by step](#1-notes-your-daw-step-by-step)
+- [2. Knobs: MACRO lanes](#2-knobs-macro-lanes)
+- [3. The PNORDE app (no DAW)](#3-the-pnorde-app-no-daw)
+- [It is silent, or the wrong thing moves](#it-is-silent-or-the-wrong-thing-moves)
+
+> **What was tried?** PNORDE is made and tested with **Ableton Live 12 on Windows**. The steps for the other DAWs come from their
+> manuals and from guides for plug-ins that work the same way (links at the end). Did something look different on your computer?
+> Please open an issue, so we can fix this page.
+
+## The idea
+
+```text
+ Track 1: PNORDE  ---- notes, bends, CC 102, CC 103 ... ---->  Track 2: [CC mapper] -> your synth -> sound
+```
+
+Two tracks. The second one **listens** to the first, and its **monitoring is on**. That is nearly all there is to it.
+
+Does your DAW not let a plug-in play another one? Two ways always work:
+- **Drag**: pull the orange DRAG button in PNORDE onto the track of your synth. You get a MIDI clip.
+- **The PNORDE app and a virtual MIDI cable**: see [part 3](#3-the-pnorde-app-no-daw).
+
+## 1. Notes: your DAW, step by step
+
+### Ableton Live
+1. PNORDE on a MIDI track, your synth on a second MIDI track.
+2. On the track of the synth: **MIDI From** = the track with PNORDE. In the box below it, choose **PNORDE**.
+3. **Monitor** = **In**. Press play.
+
+Good to know: Live joins all MIDI channels into one on this way.
+
+### FL Studio
+1. Add PNORDE and your synth as two channels.
+2. In the window of PNORDE, click the cog (top left), then the tab with the wrapper settings. Under MIDI, set **Output port** to a
+   free number, for example 1.
+3. In the window of your synth, do the same, but set **Input port** to the same number.
+
+The other way is **Patcher**: put both in it, right-click PNORDE → *Outputs* → *Events*, and pull a cable from its green dot to
+the synth.
+
+### REAPER
+1. PNORDE on track 1, your synth on track 2.
+2. Pull a cable from the **Route** button of track 1 to track 2. In the window that opens, set **Audio** to *None* and leave **MIDI** on *All*.
+
+Or put PNORDE on the synth's own track, *in front of* the synth. Then no send is needed.
+
+### Bitwig Studio
+1. PNORDE on an instrument track, your synth on a second one.
+2. On the track of the synth, choose the PNORDE track as the note input and switch monitoring on.
+   Or put a **Note Receiver** in front of the synth and choose the PNORDE track in it.
+
+### Cubase / Nuendo
+1. PNORDE on an instrument track, your synth on a second one.
+2. In the Inspector of the synth's track, open **Routing** and choose PNORDE as the MIDI input. Switch **Monitor** on.
+
+### Studio One
+1. PNORDE on an instrument track, your synth on a second one.
+2. Open the header of the synth's track, choose PNORDE as its input, and switch **Monitor** on.
+
+### Pro Tools
+PNORDE is not made for Pro Tools (it needs plug-ins in the AAX format). Use the PNORDE app with a virtual MIDI cable.
+
+### Ardour, Carla, Qtractor (LV2)
+Use the LV2 version. Connect the MIDI output of PNORDE with the MIDI input of the synth in the connection window.
+
+### Logic Pro
+The Mac version is new, and nobody has tried these steps with PNORDE yet. They need Logic Pro 11 or newer.
+1. PNORDE on a software instrument track (the AU version), your synth on a second one.
+2. Click the synth's track and open the **Track Inspector**. At **Internal MIDI In**, choose *Instrument Output* and then the track with PNORDE.
+3. Switch **Input Monitoring** on (the **I** in the header of the synth's track), and press play.
+
+In an older Logic Pro, use the PNORDE program with the IAC Driver ([how](MAC.md#where-the-notes-go)).
+
+### Ableton Live on a Mac
+The same as on Windows, but use the VST3. An AU cannot send its notes to another track in Live.
+
+## 2. Knobs: MACRO lanes
+
+Every **MACRO** lane sends one controller number (CC). A new PNORDE uses:
+
+| MACRO | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| CC | 102 | 103 | 104 | 105 | 106 | 107 | 108 | 109 |
+
+You can choose another number in the header of the lane. MOD WHEEL (CC 1), EXPRESSION (CC 11), PAN (CC 10) and SUSTAIN (CC 64) have
+lanes of their own, and most synths understand them without any setup.
+
+The knobs of a synth don't know what CC 102 means until you tell them. There are two ways.
+
+### The best way: a CC mapper
+
+A CC mapper is a small helper **between PNORDE and your synth**. You tell it "CC 102 turns *this* knob". It works with every synth,
+you can set how far the knob turns, and it is saved with your song. We recommend it.
+
+```text
+ [ PNORDE ]  -->  [ CC mapper:  102 -> Cutoff,  103 -> Reverb ]  -->  [ synth ]
+```
+
+| Your DAW | What to use |
+|---|---|
+| **Ableton Live** (Suite, or Standard with Max for Live) | A free Max for Live CC mapper, see below. |
+| **REAPER** | Built in. Touch the knob → **Param** (top of the plug-in window) → **Parameter modulation/MIDI link** → **Link from MIDI or FX parameter** → MIDI → CC 102. |
+| **Bitwig Studio** | Built in. Add the modulator **MIDI** to the synth, set it to CC 102, then pull its output onto the knob. |
+| **FL Studio** | Built in. Right-click the knob → **Link to controller** (for a plug-in: move the knob, then *Tools → Last tweaked → Link to controller*). Click LEARN in the lane of PNORDE, or type the number under **Ctrl**. FL listens to its controller ports here, so this needs the [app and a cable](#3-the-pnorde-app-no-daw). |
+| **Cubase, Studio One, others** | The *MIDI learn* of the synth, see below. |
+
+**Ableton Live, step by step**
+1. Get a CC mapper from [maxforlive.com](https://maxforlive.com): search there for "CC Mapper". There are small ones and ones with many
+   knobs, for example [this one](https://maxforlive.com/library/device.php?id=7106). Look at what other people wrote about it before you download.
+2. Put it on the track of your synth, **in front of** the synth.
+3. Type **102** as the number of the first slot (103 for the second, and so on).
+4. Click **Map** in that slot, then click the knob of your synth. For a plug-in, first open its little triangle, click **Configure** and
+   touch the knob, so Live knows it.
+5. Press play and draw in the lane MACRO 1. The knob moves.
+
+> **Careful in Live:** use *either* the mapper *or* the MIDI learn of the synth for a knob, never both. And stay with **102 to 119**. Some
+> synths have links of their own for CC 20 to 31, and we saw Live 12.4 crash while opening a song whose clips moved knobs through them.
+
+### The quick way: MIDI learn of the synth
+
+Many synths have it: right-click a knob → *MIDI learn*.
+1. Do that in your synth.
+2. Click **LEARN** in the header of the MACRO lane. PNORDE sends a short wiggle on just this one number.
+3. The synth remembers it. Done.
+
+## 3. The PNORDE app (no DAW)
+
+**PNORDE - Dream Sequencer.exe** is the same PNORDE as a program of its own.
+
+- **MIDI OUT** (bottom left): where the notes go. *Microsoft GS Wavetable Synth* is a simple synth that comes with Windows,
+  so you hear something at once. A real synth on a MIDI or USB cable is in the list, too.
+- **BPM** (top right): the tempo.
+- **SETUP**: your sound card and your MIDI keyboard.
+- Your work is saved by itself, and comes back when you open the program again. SAVE makes a preset, which the plug-in can open, too.
+- DRAG works as well: pull a clip from the app into your DAW.
+
+### Into any DAW, through a virtual MIDI cable
+
+A virtual cable is a small program that connects two music programs. On Windows: **loopMIDI** (free, by Tobias Erichsen). Microsoft is
+making one of its own for Windows 11, called [MIDI Loopback](https://microsoft.github.io/MIDI/tools/midiloopbacksetup/) (still a preview). On a Mac
+it is already there: the IAC driver in Audio MIDI Setup.
+
+1. Make a cable, for example "loopMIDI Port".
+2. In the PNORDE app: **MIDI OUT** = that cable.
+3. In your DAW: switch the cable on as a MIDI **input** (in Ableton Live: *Settings → Link, Tempo & MIDI*, **Track** for notes and
+   **Remote** if knobs should follow a CC). Choose it as the input of the track with your synth, and switch monitoring on.
+4. Set the same tempo in both. PNORDE does not follow the tempo of the DAW on this way.
+
+Now the MIDI mapping of the DAW works, too: start it, click a knob, click **LEARN** in the MACRO lane.
+
+> Don't tick the cable under *Active MIDI inputs* in SETUP. The notes would come straight back into PNORDE.
+
+## It is silent, or the wrong thing moves
+
+| What you see | Try this |
+|---|---|
+| Nothing at all | Is the DAW playing? Is monitoring on at the track of the synth? Does the synth sound when you play your keyboard? |
+| PNORDE says STOPPED | Press play in the DAW. Or switch **WITH DAW** off and use the play button in PNORDE. In the app: SETUP → is a sound card chosen? It keeps the time. |
+| Notes, but no knob moves | Same CC number in the lane and in the mapper? Is the mapper **in front of** the synth? Is the M (mute) of the lane off? |
+| Several knobs move at once | The synth has an old MIDI learn for that number. Delete it, or choose another number in the lane. |
+| Every knob gets linked to the wrong lane | Use the **LEARN** button. It keeps the other lanes quiet for a moment. |
+| Slides sound out of tune | The bend range of the synth must be the same as **BEND RANGE** in PNORDE. |
+
+## Where this comes from
+
+[Ableton: the MIDI output of a plug-in](https://help.ableton.com/hc/en-us/articles/209070189-Accessing-the-MIDI-output-of-a-VST-plug-in) ·
+[Ableton: MIDI CC in Live](https://help.ableton.com/hc/en-us/articles/360010389480) ·
+[FL Studio: plug-in wrapper](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/wrapper.htm) ·
+[FL Studio: Patcher](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Patcher.htm) ·
+[FL Studio: linking](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/automation_linking.htm) ·
+[Bitwig: routing](https://www.bitwig.com/userguide/latest/routing) ·
+[Bitwig: modulators](https://www.bitwig.com/userguide/latest/modulator) ·
+[Scaler: routing guide for many DAWs](https://scalermusic.com/wp-content/uploads/2025/06/Scaler-3-MIDI-Output-DAW-Routing-Guide.pdf)

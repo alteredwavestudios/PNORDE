@@ -9,6 +9,7 @@
 
 #include "../Source/PnordeStateLimits.h"
 #include "../Source/PnordeProgramRequests.h"
+#undef NDEBUG                // assert() has to work in a finished build, too
 #include <cassert>
 #include <cstdint>
 #include <iostream>

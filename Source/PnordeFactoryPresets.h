@@ -1,15 +1,15 @@
 // ============================================================================
-// PnordeFactoryPresets.h — Built-in starting patterns
+// PnordeFactoryPresets.h - the built-in starting patterns
 // ============================================================================
-// Data and deterministic pattern generators used when users choose a factory starting point.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Twelve recipes (Ambient, Dance, Experimental, Generative). Each one names a gate, a
+//   velocity, a pan and a slide pattern out of PnordePatternLibrary.h.
+// WHO USES IT
+//   the LOAD menu of the main window (applyFactoryPreset in PluginEditor.cpp).
+// HOW TO CHANGE IT
+//   add one line to `presets` and raise the number in std::array<Preset, 12>. The numbers in
+//   a line are positions in the pattern library.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

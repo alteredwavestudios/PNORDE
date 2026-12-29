@@ -1,15 +1,15 @@
 // ============================================================================
-// PnordeRetainedTransport.h — Transport timing helpers
+// PnordeRetainedTransport.h - steps on a clock that never jumps
 // ============================================================================
-// Converts host tempo and transport positions into safe scheduling boundaries.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Beat position to step number and back, for a block of audio.
+// WHO USES IT
+//   PluginProcessor.cpp and PnordeSwing.h.
+// HOW TO CHANGE IT
+//   tickAt() = which step are we in, boundaryAt() = when does a step begin.
+// BE CAREFUL
+//   the tiny 1e-9 values hide rounding errors: without them a step can play twice.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

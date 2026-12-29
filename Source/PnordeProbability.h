@@ -1,15 +1,16 @@
 // ============================================================================
-// PnordeProbability.h — Deterministic probability decisions
+// PnordeProbability.h - the dice behind PROB
 // ============================================================================
-// Chooses whether a step passes its probability check without allocating, locking, or consulting unstable global random state.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   A 50 % cell plays about every second time. The "dice" are calculated from the lane and the
+//   tick, so asking twice gives the same answer.
+// WHO USES IT
+//   PluginProcessor.cpp for every lane.
+// HOW TO CHANGE IT
+//   passes() is the whole rule.
+// BE CAREFUL
+//   never use a normal random generator here: controllers would flicker.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

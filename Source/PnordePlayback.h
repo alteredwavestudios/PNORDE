@@ -1,15 +1,15 @@
 // ============================================================================
-// PnordePlayback.h — Which step plays next
+// PnordePlayback.h - which cell comes next
 // ============================================================================
-// Pure calculations for sequence direction, length, random ordering and starting positions.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   FORWARD, BACKWARD, PING-PONG and RANDOM: from "this is tick 37" to "read cell 5".
+// WHO USES IT
+//   every lane of the engine, the CHORD clock and the playhead of the window.
+// HOW TO CHANGE IT
+//   a new direction gets the next free number and one branch in the function that picks the cell.
+// BE CAREFUL
+//   RANDOM must give the same answer for the same tick: the DAW may ask twice.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
@@ -80,5 +80,22 @@ inline int indexWithStart(std::int64_t tick, int length, int direction,
     if (direction == backward)
         return (startStep - static_cast<int>((tick % length + length) % length) + length) % length;
     return (base + startStep) % length;
+}
+
+// v0.14.0: is a lane on its way BACK at this tick? `tick` = its place after REVERSE
+// (PnordeGlobalReverse::Phase::position), reversed = is REVERSE on? RANDOM has no way back.
+// v0.23.0: the lane has a BEGINNING marker. Only the steps from `begin` to `length` - 1 take part; the ones before it
+// stay in the lane, silent. begin 0 = exactly indexWithStart().
+inline int indexFrom(std::int64_t tick, int begin, int length, int direction, int startStep, int lane = 0) noexcept
+{
+    if (begin <= 0) return indexWithStart(tick, length, direction, startStep, lane);
+    begin = std::min(begin, std::max(1, length) - 1);
+    return begin + indexWithStart(tick, length - begin, direction, startStep - begin, lane);
+}
+inline bool goesBack(std::int64_t tick, int length, int direction, bool reversed) noexcept
+{
+    if (length <= 1 || direction == randomStep) return false;
+    if (direction == pingPong) return index(tick + (reversed ? -1 : 1), length, pingPong) < index(tick, length, pingPong);
+    return (direction == backward) != reversed;
 }
 }

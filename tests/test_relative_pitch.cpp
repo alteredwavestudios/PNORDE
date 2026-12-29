@@ -2,6 +2,7 @@
 // No JUCE/Ableton installation required to test these mathematical helpers.
 #include "../Source/PnordeRelativePitch.h"
 #include "../Source/PnordeProgramRequests.h"
+#undef NDEBUG                // assert() has to work in a finished build, too
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -29,7 +30,7 @@ int main()
 
     // IMPORTANT: this is the number shown inside a PITCH lane cell.
     // KEY changes must not alter it; only SCALE can affect the display.
-    // This stays true for EVERY available scale, including EDO scales.
+    // This stays true for EVERY available scale, including maqam scales.
     for (int mode = 0; mode < PnordeScales::count; ++mode)
         for (int pitch = -120; pitch <= 120; pitch += 15)
         {
@@ -58,11 +59,11 @@ int main()
     near(outputSemitones(15, D, freeScale), 3.5);
     near(outputSemitones(-20, D, 0), 0.0);
 
-    // All extended scales must return finite values; EDO preserves fractions.
+    // All extended scales must return finite values; maqam scales preserve fractions.
     for (int mode = 0; mode < PnordeScales::count; ++mode)
         for (int pitch = -120; pitch <= 120; pitch += 15)
             assert(std::isfinite(outputSemitones(pitch, D, mode)));
-    near(outputSemitones(0, D, PnordeEDO::firstScaleIndex), 2.0);
+    near(outputSemitones(0, D, PnordeTunings::firstReserved), 2.0);
 
     // PROGRAM requests generated before a manual choice must be invalidated.
     int selected = -1;

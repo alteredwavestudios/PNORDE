@@ -4,6 +4,7 @@
 #include "../Source/PnordeSafeAutomation.h"
 #include "../Source/PnordeRetainedTransport.h"
 #include "../Source/PnordeManualTempo.h"
+#undef NDEBUG                // assert() has to work in a finished build, too
 #include <cassert>
 #include <cmath>
 #include <cstdint>

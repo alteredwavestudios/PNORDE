@@ -1,0 +1,9 @@
+# Git changes line ends for each computer. A Mac cannot run a script with the line ends of Windows.
+* text=auto
+*.sh text eol=lf
+*.yml text eol=lf
+*.png binary
+*.ttf binary
+# made by a script: not shown in the statistics of GitHub
+Source/PnordeFont*.h linguist-generated
+Source/AudiowideEmbedded.h linguist-generated

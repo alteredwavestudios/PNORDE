@@ -1,15 +1,15 @@
 // ============================================================================
-// PnordeUIViewport.h — PNORDE UIViewport
+// PnordeUIViewport.h - how many steps are shown at once
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   The < Q 16 > control in the footer: 4 to 32 columns, and which page is shown after an undo.
+// WHO USES IT
+//   PluginEditor.cpp.
+// HOW TO CHANGE IT
+//   minimumColumns, maximumColumns and columnIncrement.
+// BE CAREFUL
+//   this only changes the view, never the length of a lane.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
@@ -20,6 +20,31 @@
 
 namespace PnordeUIViewport
 {
+// A VIEWPORT changes how many steps are shown/edited, not how many steps
+// exist in memory or how quickly Ableton plays them. The arrows choose in
+// groups of four, allowing 4, 8, 12, 16, 20, 24, 28 or 32 columns.
+constexpr int minimumColumns = 4;
+constexpr int maximumColumns = 32;
+constexpr int columnIncrement = 4;
+
+constexpr int clampedColumns(int requested) noexcept
+{
+    const int bounded = requested < minimumColumns ? minimumColumns
+        : (requested > maximumColumns ? maximumColumns : requested);
+    return (bounded / columnIncrement) * columnIncrement;
+}
+constexpr int changedColumns(int current, int direction) noexcept
+{
+    return clampedColumns(current + (direction > 0 ? columnIncrement
+        : direction < 0 ? -columnIncrement : 0));
+}
+constexpr int pageForFirstStep(int firstStep, int length, int columns) noexcept
+{
+    if (length < 1 || columns < 1) return 0;
+    const int lastPage = (length - 1) / columns;
+    const int desired = firstStep < 0 ? 0 : firstStep / columns;
+    return desired > lastPage ? lastPage : desired;
+}
 constexpr int clampedPage(int requestedPage, int length, int columns) noexcept
 {
     if (length < 1 || columns < 1) return 0; // Defensive against bad inputs.

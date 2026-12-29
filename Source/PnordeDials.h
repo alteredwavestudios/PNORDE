@@ -1,19 +1,22 @@
 // ============================================================================
-// PnordeDials.h — PNORDE Dials
+// PnordeDials.h - the round dials (KEY, SCALE, CLOCK ...) and the lane clock dials
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   A dial that steps through a list of names. Drag, use the wheel, or click for the menu.
+//   onChange tells the owner which entry was picked.
+// WHO USES IT
+//   PluginEditor.h owns the dials of the header and one per lane.
+// HOW TO CHANGE IT
+//   the look is in paint(); the drag speed is the "/ 10.0f" in mouseDrag().
+// BE CAREFUL
+//   the dial only knows an index. What an index means belongs to the engine.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
 #include <JuceHeader.h>
+#include "PnordeFonts.h"
+#include "PnordeStyle.h"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -24,6 +27,8 @@ class PnordeChoiceDial final : public juce::Component, public juce::TooltipClien
 {
 public:
     std::function<void(int)> onChange;
+    // Optional grouped menu: add items with id = choice index + 1.
+    std::function<void(juce::PopupMenu&, int)> buildMenu;
     void setChoices(const juce::StringArray& choices, int startingIndex)
     {
         names = choices;
@@ -65,8 +70,8 @@ public:
         g.setColour(glow.brighter(0.20f));
         g.fillEllipse(cx + std::sin(a)*dotR - 2.1f,
                       cy - std::cos(a)*dotR - 2.1f, 4.2f, 4.2f);
-        g.setColour(fg); g.setFont(juce::Font(juce::FontOptions(juce::jmax(10.0f, r.getHeight()*0.25f))));
-        g.drawFittedText(names[juce::jlimit(0, juce::jmax(0,names.size()-1), index)],
+        g.setColour(fg); g.setFont(PnordeFonts::ui(juce::jmax(10.0f, r.getHeight()*0.25f), false));
+        PnordeText::fitted(g, names[juce::jlimit(0, juce::jmax(0,names.size()-1), index)],
             juce::Rectangle<int>(juce::roundToInt(cx+radius+4), 0,
                 juce::jmax(1, juce::roundToInt(r.getRight()-cx-radius-5)), getHeight()),
             juce::Justification::centredLeft, 1, 0.85f);
@@ -96,8 +101,10 @@ public:
             menu.addItem(1001, "RESET TO MAJOR", true, index == 1);
             menu.addSeparator();
         }
-        for (int i=0; i<names.size(); ++i)
-            menu.addItem(i+1,names[i],true,i==index);
+        if (buildMenu) buildMenu(menu, index);
+        else
+            for (int i=0; i<names.size(); ++i)
+                menu.addItem(i+1,names[i],true,i==index);
         juce::Component::SafePointer<PnordeChoiceDial> safe(this);
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),
             [safe](int id) { if (safe != nullptr && id>0)
@@ -106,7 +113,7 @@ public:
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
     {
         // Ctrl/Cmd+wheel belongs to the editor's brightness shortcut.
-        if (e.mods.isCtrlDown() || e.mods.isCommandDown())
+        if (e.mods.isCommandDown())
         { juce::Component::mouseWheelMove(e, wheel); return; }
         update(index + (wheel.deltaY > 0 ? 1 : wheel.deltaY < 0 ? -1 : 0));
     }
@@ -163,7 +170,7 @@ public:
     { if (e.mods.isLeftButtonDown()) update(original+juce::roundToInt((origin.y-e.position.y)/9.0f)); }
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
     {
-        if (e.mods.isCtrlDown() || e.mods.isCommandDown())
+        if (e.mods.isCommandDown())
         { juce::Component::mouseWheelMove(e, wheel); return; }
         update(index + (wheel.deltaY > 0 ? 1 : wheel.deltaY < 0 ? -1 : 0));
     }
@@ -171,6 +178,7 @@ public:
 protected:
     void setDefault(int v) noexcept { defaultValue=v; }
 private:
+    // The dial. highlightsOnly = just its glow, which is painted later, above everything.
     void drawFace(juce::Graphics& g, float x, float y, bool highlightsOnly) const
     {
         if (!isVisible() || getWidth() < 18 || getHeight() < 18 || names==nullptr) return;
@@ -208,8 +216,8 @@ private:
         g.setColour(highlightsOnly ? accent.brighter(0.95f) :
                     bg.getPerceivedBrightness() < 0.48f ? fg.brighter(0.40f) : fg);
         const float textSize=juce::jmax(11.0f, juce::jmin(16.0f, r * 0.54f));
-        g.setFont(juce::Font(juce::FontOptions("Bahnschrift",textSize,juce::Font::bold)));
-        g.drawFittedText(names[index],
+        g.setFont(PnordeFonts::ui(textSize, true));
+        PnordeText::fitted(g, names[index],
             juce::Rectangle<int>(juce::roundToInt(cx-r+3.0f),juce::roundToInt(cy-r*0.45f),
                                  juce::jmax(10,juce::roundToInt(r*2.0f-6.0f)),
                                  juce::jmax(12,juce::roundToInt(r*0.90f))),
@@ -258,13 +266,17 @@ public:
         const auto red=juce::Colour(0xffed3348);
         const auto ink=warning && hovered ? red.brighter(0.5f)
             : findColour(juce::TextButton::textColourOffId);
+        // v0.7.8: HUD chamfer like every other button; the label is forced to
+        // a readable colour against this button's real background.
+        const auto shape=PnordeStyle::chamfer(r, juce::jmin(PnordeStyle::controlCut, r.getHeight()*0.3f));
         g.setColour(background);
-        g.fillRoundedRectangle(r,4.0f);
+        g.fillPath(shape);
         g.setColour(warning && hovered ? red : accent.withAlpha(isEnabled()?0.83f:0.32f));
-        g.drawRoundedRectangle(r,4.0f,hovered?1.8f:1.0f);
-        g.setColour(isEnabled()?ink:ink.withAlpha(0.25f));
-        g.setFont(juce::Font(juce::FontOptions(juce::jmax(12.0f,r.getHeight()*0.64f))));
-        g.drawText(getButtonText(),r.toNearestInt(),juce::Justification::centred);
+        g.strokePath(shape, juce::PathStrokeType(hovered?1.6f:1.0f));
+        const auto readable=PnordeStyle::readableOn(background, ink);
+        g.setColour(isEnabled()?readable:readable.withAlpha(0.38f));
+        g.setFont(PnordeFonts::ui(juce::jmax(12.0f,r.getHeight()*0.64f), true));
+        PnordeText::draw(g, getButtonText(),r.toNearestInt(),juce::Justification::centred);
         juce::ignoreUnused(pressed);
     }
 private:
@@ -285,8 +297,7 @@ public:
         g.fillRoundedRectangle(r, 5.0f);
         g.setColour(hovered ? red.brighter(0.7f) : fg.withAlpha(0.7f));
         g.drawRoundedRectangle(r, 5.0f, hovered?2.0f:1.0f);
-        g.setFont(juce::Font(juce::FontOptions(juce::String("Bahnschrift"),
-            juce::jmax(13.0f,r.getHeight()*0.58f), juce::Font::bold)));
-        g.drawText("X", r.toNearestInt(), juce::Justification::centred);
+        g.setFont(PnordeFonts::ui(juce::jmax(13.0f,r.getHeight()*0.58f), PnordeFonts::Weight::bold));
+        PnordeText::draw(g, "X", r.toNearestInt(), juce::Justification::centred);
     }
 };

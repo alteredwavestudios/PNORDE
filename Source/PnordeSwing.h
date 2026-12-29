@@ -1,15 +1,15 @@
 // ============================================================================
-// PnordeSwing.h — Swing timing math
+// PnordeSwing.h - swing
 // ============================================================================
-// Computes step boundaries and groove timing. Floating point guards protect against malformed host values.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   50 = straight, 66 = triplet feel, 75 = very lazy. Only every second step moves.
+// WHO USES IT
+//   every lane, CHORD and STRUM.
+// HOW TO CHANGE IT
+//   weakDelay() is the whole idea; the other functions find steps on the swung grid.
+// BE CAREFUL
+//   two steps together always last as long as without swing, so nothing drifts.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once

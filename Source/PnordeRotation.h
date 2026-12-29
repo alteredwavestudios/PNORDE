@@ -1,15 +1,13 @@
 // ============================================================================
-// PnordeRotation.h — PNORDE Rotation
+// PnordeRotation.h - shifting a lane left or right
 // ============================================================================
-// This helper isolates one part of the sequencer so it can be understood and tested without reading the whole plugin.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   Reads the cells from a shifted position. Nothing is moved in memory, so 0 brings the original back.
+// WHO USES IT
+//   the engine and the editor, for every lane.
+// HOW TO CHANGE IT
+//   sourceIndex() = which stored cell is shown here, visibleIndex() = the opposite.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
@@ -39,6 +37,17 @@ namespace PnordeRotation
         return wrap(visibleStep - rotation, length);
     }
 
+    // v0.23.0: the same when the lane has a BEGINNING marker: only the steps from `begin` on are turned.
+    constexpr int sourceFrom(int visibleStep, int begin, int length, int rotation) noexcept
+    {
+        return begin <= 0 || visibleStep < begin ? (begin <= 0 ? sourceIndex(visibleStep, length, rotation) : visibleStep)
+                                                 : begin + wrap(visibleStep - begin - rotation, length - begin);
+    }
+    constexpr int visibleFrom(int storedStep, int begin, int length, int rotation) noexcept
+    {
+        return begin <= 0 || storedStep < begin ? (begin <= 0 ? wrap(storedStep + rotation, length) : storedStep)
+                                                : begin + wrap(storedStep - begin + rotation, length - begin);
+    }
     // Stored cell -> where it appears in the rotated on-screen pattern.
     constexpr int visibleIndex(int storedStep, int length, int rotation) noexcept
     {

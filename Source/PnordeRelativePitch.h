@@ -1,15 +1,15 @@
 // ============================================================================
-// PnordeRelativePitch.h — Relative pitch quantisation
+// PnordeRelativePitch.h - from a PITCH cell to a note in your key and scale
 // ============================================================================
-// Converts stored pitch offsets into musically useful positions while respecting key and scale.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   A cell stores "+4 semitones". This file finds the nearest note of the scale and adds the key.
+// WHO USES IT
+//   the engine for every note, the CHORD lane, and CTRL+drag in the PITCH lane.
+// HOW TO CHANGE IT
+//   scaleRelativeSemitones() picks the nearest allowed note.
+// BE CAREFUL
+//   the stored cell is never changed. That is why switching the scale back restores the melody.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
@@ -72,18 +72,16 @@ namespace PnordeRelativePitch
             }
         };
 
-        if (PnordeEDO::isMode(scaleIndex))
+        if (PnordeTunings::isTuned(scaleIndex))
         {
-            // EDO = Equal Divisions of the Octave. Some degrees are BETWEEN
-            // piano-key semitones, so we keep fractional precision here and
-            // let the existing MIDI pitch-bend engine play the exact result.
-            const auto& mode = PnordeEDO::mode(scaleIndex);
+            // The scale catalogue. Maqam / makam degrees lie BETWEEN piano keys:
+            // keep the fraction and let the pitch-bend engine play it exactly.
             for (int octave = -2; octave <= 2; ++octave)
-                for (int degree : mode.degrees)
-                    consider(12.0 * octave + 12.0 * degree / mode.edo);
+                for (int d = 0; d < PnordeTunings::sizeOf(scaleIndex); ++d)
+                    consider(12.0 * octave + PnordeTunings::degreeSemitones(scaleIndex, d));
         }
         else if (scaleIndex >= PnordeScales::legacyCount &&
-                 scaleIndex < PnordeEDO::firstScaleIndex)
+                 scaleIndex < PnordeTunings::firstReserved)
         {
             // Extra scales include pentatonics and quarter-tone approximations.
             // Their stored offsets are also measured in tenths of a semitone.

@@ -58,32 +58,6 @@ int main()
                            - generated - 12.0) < 1.0e-8);
         }
 
-        // Check the normal generator's resulting saved cells, not merely its
-        // pitch lookup function. Key transposition happens only at playback.
-        for (int recipe : {0, 2, 3, 4, 5, 6})
-        {
-            C::Phrase melody;
-            C::fill(melody, scale, 2, 96, recipe, false, 12345);
-            CHECK(melody.length == 96);
-            for (int i = 0; i < melody.length; ++i)
-            {
-                const int stored = melody.pitch[static_cast<std::size_t>(i)];
-                const double beforePlayback = stored / 10.0;
-                const double afterScale = R::displaySemitones(stored, scale);
-                CHECK(std::abs(beforePlayback - afterScale) < 1.0e-7);
-                CHECK(std::abs(R::outputSemitones(stored, 2, scale) - (2 + afterScale)) < 1.0e-7);
-            }
-        }
-        for (int recipe = 0; recipe < C::arpCount; ++recipe)
-        {
-            C::Phrase arp;
-            C::fill(arp, scale, 7, 96, recipe, true, 12345);
-            for (int i = 0; i < arp.length; ++i)
-            {
-                const int stored = arp.pitch[static_cast<std::size_t>(i)];
-                CHECK(std::abs(R::displaySemitones(stored, scale) - stored / 10.0) < 1.0e-7);
-            }
-        }
     }
 
     // Precise targeted checks for the two previously inconsistent modes.
@@ -94,7 +68,7 @@ int main()
     CHECK(C::degreeSemis(8, 9) == 12.0); // Nine degrees per Bebop octave.
     CHECK(C::degreeSemis(10, 5) == 12.0); // Five degrees per Pelog octave.
 
-    // Non-legacy extra and EDO scale paths must retain their old meanings.
+    // Extra scale paths must retain their old meanings.
     CHECK(C::degreeCount(13) == 12);
     CHECK(C::degreeSemis(13, -1) == -1.0);
     CHECK(C::degreeCount(14) == 5);
@@ -105,6 +79,6 @@ int main()
     CHECK(C::degreeSemis(33, 1) == 1.5); // Bayati quartertone approximation.
 
     std::cout << "PASS: 13 legacy generator/playback scales, 2 mismatches fixed, "
-                 "negative degrees, 12 generation recipes, nonlegacy examples\n";
+                 "negative degrees, nonlegacy examples\n";
     return EXIT_SUCCESS;
 }

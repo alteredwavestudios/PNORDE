@@ -1,149 +1,64 @@
-﻿# PNORDE â€” Dream Sequencer ðŸŽ¹ðŸŒ€
+# PNORDE - Dream Sequencer
 
-**Experimental polyrhythmic MIDI sequencer for Ableton Live and other compatible VST3 hosts.**
+**A polyrhythmic MIDI sequencer that helps you write.** Every lane has its own length, speed and direction. PNORDE also writes
+rhythms, bass lines, chords, strums and melodies with you, and shows the chords as tab, on a keyboard or as sheet music, so you
+can play them yourself.
 
-**Current Windows version:** **v0.6.29** Â· **application build 629**  
-**Saved-project compatibility marker:** **625** (unchanged deliberately)
+![The main window: every lane has its own length](docs/screenshots/v1.0.0-overview.png)
 
-## â¬‡ Download PNORDE for Windows
+**1.0 beta** · Windows 10 and 11, 64 bit · Mac: new, still untested · VST3, LV2 and a program of its own (Mac: also AU) · free and open source ([AGPL 3](LICENSE))
 
-**[Download the latest compiled Windows VST3](https://github.com/alteredwavestudios/PNORDE/releases/latest/download/PNORDE-Windows-VST3.zip)**
+## Get it
 
-This direct download becomes active when a matching ZIP asset has been uploaded
-under **GitHub â†’ Releases**. To set your own repo URL, run:
+**[Download PNORDE](https://github.com/alteredwavestudios/PNORDE/releases)**, then double-click **PNORDE Setup**.
 
-```powershell
-.\scripts\Set-Release-Link.ps1 -Repository 'YOUR_USERNAME/YOUR_REPOSITORY'
-```
+**On a Mac**, Apple Silicon or Intel: [read this first](docs/MAC.md). Nobody has tried it in a DAW yet.
 
-The ZIP contains the complete `.vst3` plugin folder. Close your DAW, unzip it,
-and copy **the entire `PNORDE - Dream Sequencer.vst3` directory** into:
+**On Windows:** close your DAW first. A version you already have is kept as a backup in `Documents\PNORDE-Backups`. Windows may say "Windows protected your
+PC", because the installer is not signed: *More info → Run anyway*. To remove PNORDE, use the Windows list of apps.
 
-```text
-C:\Program Files\Common Files\VST3\
-```
+This is a beta: please keep a copy of important songs. PNORDE never goes online.
 
-Restart your DAW and rescan VST3 plugins if it isn't visible. You may need
-Administrator permission to copy files into Program Files. Turn monitoring down
-for initial tests. PNORDE **generates MIDI**, not sounds: route it to a software
-instrument in Ableton.
+## The first sound
 
-## What can it do?
+**In a DAW:** PNORDE makes notes, your synth makes the sound. So you need two tracks:
 
-- Independent clocks, sequence lengths, direction and rotation for different lanes.
-- Gate, pitch, probability, controller and other dedicated/optional lanes.
-- Four Quick Programs, including an automatic PROGRAM lane.
-- Relative pitch and scale-aware generative pattern options.
-- Visual HPPD effects, appearance controls and resizable editor.
-- Optional Developer Tools and MIDI Black Box for troubleshooting.
+1. PNORDE on a MIDI track.
+2. A synth on a second MIDI track. Set its MIDI input to the track with PNORDE, and switch monitoring on.
+3. Press play.
 
-**Planned musical features:** **Chord Mode first**, then ratcheting. They are
-not part of v0.6.29. The current version's existing gate and clock controls
-already allow certain manual ratchet-like patterns.
+**Without a DAW:** open the program *PNORDE - Dream Sequencer* (Windows: in the Start menu) and press play.
 
-## Build from source (Windows 11)
+**[Setup for your DAW](docs/MIDI_SETUP.md)**: Ableton Live, FL Studio, REAPER, Bitwig, Cubase, Studio One, Logic Pro and others. It also shows
+how the MACRO lanes turn the knobs of your synth. For that we recommend a **CC mapper**, and the page explains which one and how.
 
-**Prerequisites:** Visual Studio 2022 Community or newer with **Desktop
-development with C++**, CMake â‰¥ 3.22, Git and PowerShell.
+In PNORDE, **?** and then **SHOW ME AROUND** explains the whole window.
 
-### Get the sources and JUCE together
+## What it can do
 
-**Option A â€” GitHub clone (recommended):**
+- **Lanes with their own clock**: notes, pitch, velocity, length, octave, slides, pressure, ratchets, and up to 8 MACRO lanes for the knobs of your synth
+- **COMPOSITION**: chords, voicings, strums, melody and bass by genre. **RHYTHM**: patterns by style, Euclidean rings
+- **LEARN**: practise your own song on guitar, ukulele, bass, piano and more
+- **MUTATE**: a lane that lets the others change by themselves, and brings them back
+- Scales with notes between the keys, MPE, per-note expression
+- Drag everything into your DAW as a MIDI clip
+- 16 themes, and accessibility settings: safe colours, contrast, big text, calm
 
-```powershell
-git clone --recurse-submodules https://github.com/alteredwavestudios/PNORDE.git
-cd PNORDE
-```
+![The COMPOSITION window: chords that fit, and how to play them](docs/screenshots/v1.0.0-composition.png)
 
-`OWNER/REPO` is the actual published repository URL. After the maintainer adds
-the pinned JUCE submodule, the clone command fetches JUCE **inside** the PNORDE
-folder, under `third_party/JUCE`, without a separate manual SDK installation.
+## For the curious
 
-**Option B â€” Download ZIP:** Extract it anywhere (no special drive or folder).
-In Windows File Explorer, navigate into that extracted folder, then
-**right-click â†’ Open in Terminal** to start PowerShell there:
+- [What's new](RELEASE_NOTES.md) · [Build it yourself](docs/BUILDING.md) · [Help with PNORDE](CONTRIBUTING.md)
+- [The code in plain English](docs/SOURCE_GUIDE.md): what is where, and recipes for common changes
+- Where the musical rules come from: [rhythm](docs/RHYTHM_AND_TUNING_RESEARCH_v0.11.0.md), [chords](docs/PROGRESSION_RESEARCH_v0.12.0.md),
+  [melody](docs/MELODY_RESEARCH_v0.15.0.md), [bass](docs/BASS_RESEARCH_v0.17.0.md), [piano](docs/PIANO_RESEARCH_v0.10.0.md)
+- How it was checked: [the last audit](docs/audit/AUDIT_v0.25.3.md), [no internet](docs/audit/SECURITY_v0.17.0.md)
 
-```powershell
-.\scripts\Get-JUCE.ps1
-```
+## Credit and licence
 
-The helper fetches an official tagged JUCE copy next to the plugin code.
-You can also run `.\scripts\Get-Audiowide-License.ps1` before publishing.
-JUCE has its own licence; see [third-party notices](THIRD_PARTY_NOTICES.md).
+Created by **LДNTERNS**, Altered Wave Studios · [l4nterns.bandcamp.com](https://l4nterns.bandcamp.com)
 
-### Compile and test
+PNORDE is free software under the **GNU Affero General Public License, version 3**. Use it, change it, share it. Keep the credit, and share
+your changes under the same licence: [NOTICE.md](NOTICE.md). **The music you make with it is yours.**
 
-From PowerShell opened in the PNORDE source folder (the one containing
-`CMakeLists.txt`):
-
-```powershell
-.\scripts\Build-And-Test.ps1
-```
-
-If PowerShell refuses to run local unsigned scripts, you can allow the one
-PowerShell session to run locally trusted scripts (review them first):
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-.\scripts\Build-And-Test.ps1
-```
-
-This compiles the VST3 and nine regression executables. It does **not** modify
-your installed copy. Run only on Windows with supported Visual Studio tools.
-
-To choose an existing JUCE folder explicitly instead of downloading:
-
-```powershell
-.\scripts\Build-And-Test.ps1 -JucePath 'E:\Somewhere\JUCE'
-```
-
-The path is an example. Change it to **your own chosen folder**.
-
-### Install your own build (optional)
-
-After all tests pass and Ableton is closed, launch **Administrator PowerShell**
-from the same source folder, and run:
-
-```powershell
-.\scripts\Install-Local.ps1
-```
-
-The script hashes the tested binary and backs up an existing install into
-`Documents\PNORDE-Backups`. If you are simply downloading the release ZIP,
-you do **not** need this developer installation script.
-
-## For contributors / curious readers
-
-- [Source code explained for beginners](docs/SOURCE_GUIDE.md) â€” threads, MIDI event timing, ValueTree, saved programs, and a C++ glossary.
-- [Publishing and licence decisions](docs/PUBLISHING_AND_LICENSING.md)
-- [Windows release notes](RELEASE_NOTES.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
-
-The source has explanatory headers and comments on important functions.
-We welcome careful, bounded changes and regression tests, particularly in
-real-time scheduling and state compatibility.
-
-## Where can I download the plugin directly?
-
-At the very top of this page: **Download the latest compiled Windows VST3**.
-The file is stored as a **GitHub Release asset**, rather than committed to Git
-source history. The asset must be published before the link will resolve.
-
-## Licensing
-
-Copyright (C) 2026 alteredwavestudios.
-
-PNORDE's original application source code is licensed under the
-**GNU Affero General Public License, Version 3 (AGPL-3.0-only)**.
-
-See the full [LICENSE](LICENSE) for the terms.
-
-Third-party components retain their own licences:
-
-- **JUCE:** AGPLv3 or a separate commercial JUCE licence.
-- **Audiowide:** SIL Open Font License 1.1.
-
-See [Third-party notices](THIRD_PARTY_NOTICES.md) for details.
-
-
-
+Parts made by others: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

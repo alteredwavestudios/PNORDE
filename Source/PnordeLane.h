@@ -1,15 +1,16 @@
 // ============================================================================
-// PnordeLane.h — Lane types and MIDI mappings
+// PnordeLane.h - the kinds of optional lanes
 // ============================================================================
-// Defines the data and meanings of lane kinds, MIDI controller mappings, and related utility functions.
-//
-// Beginner notes:
-//   - A header (.h) usually DECLARES names, types and helper functions.
-//   - A source file (.cpp) usually IMPLEMENTS behaviour.
-//   - `noexcept` promises an operation will not throw C++ exceptions.
-//   - `const` generally indicates a value cannot be modified through that use.
-//   - Avoid changing audio-thread behaviour merely to add documentation.
-// See docs/SOURCE_GUIDE.md for terms, architecture and call-flow diagrams.
+// WHAT IT DOES
+//   CC MACRO, MOD WHEEL, EXPRESSION, VIBRATO, PAN, SUSTAIN, MIDI CHANNEL, REPEAT: their
+//   numbers, names and the MIDI controller each one sends.
+// WHO USES IT
+//   the engine (what to send) and the editor (what to draw).
+// HOW TO CHANGE IT
+//   a new kind goes at the END of enum Type, then the functions below need one line each.
+// BE CAREFUL
+//   the numbers are stored in songs. Never reorder them.
+// Words and the big picture: docs/SOURCE_GUIDE.md
 // ============================================================================
 
 #pragma once
@@ -43,8 +44,22 @@ struct PnordeLane final
         vibrato = 3,
         pan = 4,
         sustain = 5,
-        midiChannel = 6
+        midiChannel = 6,
+        // v0.22.0: a new lane of this kind is a RATCHET (PnordeRatchet.h). In songs from before it is still:
+        // v0.9.0: NOTE REPEAT - each cell (0..16) is how many evenly spaced
+        // hits the note / chord gets inside its SEQ step ("ratchets").
+        // Never shorter than a 1/64 note. Not a MIDI CC.
+        noteRepeat = 7,
+        // v0.25.0: MUTATE (PnordeMutate.h) changes other lanes and sends nothing itself. A song never names it as the kind
+        // of a row: an older PNORDE would refuse the whole song. It has an entry of its own, "PnordeMutateRow".
+        mutate = 8
     };
+    static constexpr int typeCount = 9;        // ccMacro .. mutate
+    static constexpr int savedTypeCount = 8;   // what a song may say about a row: ccMacro .. noteRepeat
+    // Lanes whose cells hold 0..16 instead of 0..100 / 0..127.
+    static constexpr bool sixteenStep(int kind) noexcept { return kind == 6 || kind == 7; }
+    // Lanes that move no controller, so they have no glide either.
+    static constexpr bool sendsNothing(int kind) noexcept { return sixteenStep(kind) || kind == 8; }
 
     // Physical optional rows 7..20. These are not MIDI note numbers; they are
     // positions in PNORDE's internal lane array. Existing saves use them.
@@ -106,6 +121,8 @@ struct PnordeLane final
             case Type::pan: return "PAN";
             case Type::sustain: return "SUSTAIN PEDAL";
             case Type::midiChannel: return "MIDI CHANNEL SELECT";
+            case Type::noteRepeat: return "NOTE REPEAT";
+            case Type::mutate: return "MUTATE";
             default: return "CC MACRO";
         }
     }
