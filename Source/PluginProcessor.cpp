@@ -6557,7 +6557,7 @@ juce::String PolyrhythmMIDIProcessor::getDeveloperReport() const
         report << "Other CCs emitted: " << juce::String(static_cast<juce::int64>(m.otherCCs)) << "\n";
         report << "Pitch-wheel messages: " << juce::String(static_cast<juce::int64>(m.pitchWheels)) << "\n";
         report << "Trace buffer wraps: " << juce::String(static_cast<juce::int64>(m.droppedTraceEvents)) << "\n";
-        report << "External MIDI queue drops (lifetime): " << getExternalMidiDroppedEvents() << "\n";
+        report << "External MIDI queue drops (lifetime): " << juce::String(getExternalMidiDroppedEvents()) << "\n";
         report << "Captured stop: " << (m.stopKind==1 ? "PNORDE Play off" :
                        m.stopKind==2 ? "Host stopped" : "none")
                << (m.frozen ? " (trace frozen until Reset)" : "") << "\n";
