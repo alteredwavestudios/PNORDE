@@ -33,9 +33,11 @@ fast=$(command -v ccache || true)            # ccache, if you have it: what was 
 # -w: no warnings here, so an error is easy to see (Visual Studio shows the warnings). -k 0: go on after an error, to see all of them.
 cmake -S . -B "$build" -G Ninja ${fast:+"-DCMAKE_CXX_COMPILER_LAUNCHER=$fast" "-DCMAKE_OBJCXX_COMPILER_LAUNCHER=$fast"} -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w -DCMAKE_OBJCXX_FLAGS=-w "${switches[@]}" ${JUCE_PATH:+"-DPNORDE_JUCE_DIR=$JUCE_PATH"}
 failed=()
+# How many files at the same time: every one needs up to 3 GB of memory. With too little of it a Mac gets very slow.
+jobs=$(( $(sysctl -n hw.memsize) / 3000000000 )); [[ $jobs -ge 1 ]] || jobs=1; [[ $jobs -le $(sysctl -n hw.ncpu) ]] || jobs=$(sysctl -n hw.ncpu)
 tests=(); while read -r test where; do [[ "$test" == Pnorde* && "$where" != windows ]] && tests+=("$test"); done < tests/all-tests.txt
 [[ -z "$only" ]] || tests=($only)
-cmake --build "$build" --target PnordeDreamSequencer_AU PnordeDreamSequencer_VST3 PnordeDreamSequencer_LV2 PnordeDreamSequencer_Standalone "${tests[@]}" -- -k 0 || failed+=("the build")      # the other tests still run
+cmake --build "$build" --parallel $jobs --target PnordeDreamSequencer_AU PnordeDreamSequencer_VST3 PnordeDreamSequencer_LV2 PnordeDreamSequencer_Standalone "${tests[@]}" -- -k 0 || failed+=("the build")      # the other tests still run
 
 echo "[2/4] Test"
 ulimit -s hard || true                       # some tests need much room for their own lists
@@ -44,7 +46,7 @@ for test in "${tests[@]}"; do
     exe=$(find "$build" -type f -perm +111 -name "$test" | head -1)
     if [[ -n "$exe" ]] && perl -e 'alarm 1200; exec @ARGV' "$exe" > "$build/test-logs/$test.txt" 2>&1; then echo "PASS: $test"
     else code=$?; echo "FAIL: $test ($code)"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test")
-        [[ $code -lt 128 ]] || lldb -b -o run -k "bt all" -k quit "$exe" 2>&1 | tail -90 || true      # it crashed: where?
+        [[ $code -lt 128 || $code == 142 ]] || perl -e 'alarm 300; exec @ARGV' lldb -b -o run -k "bt all" -k quit "$exe" 2>&1 | tail -90 || true      # it crashed: where? (142 = it was too slow)
     fi
 done
 if [[ -n "$only" ]]; then [[ ${#failed[@]} -eq 0 ]] && echo "PASSED: $only" && exit 0; exit 1; fi

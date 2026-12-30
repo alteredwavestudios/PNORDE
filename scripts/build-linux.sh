@@ -52,7 +52,7 @@ for test in "${tests[@]}"; do
     exe=$(find "$build" -type f -executable -name "$test" | head -1)
     if [[ -n "$exe" ]] && perl -e 'alarm 1200; exec @ARGV' xvfb-run -a -s "-screen 0 2560x1600x24" "$exe" > "$build/test-logs/$test.txt" 2>&1; then echo "PASS: $test"
     else code=$?; echo "FAIL: $test ($code)"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test")
-        [[ $code -lt 128 ]] || xvfb-run -a gdb -batch -ex run -ex "bt 40" -ex "info threads" "$exe" 2>&1 | tail -70 || true      # it crashed: where?
+        [[ $code -lt 128 || $code == 142 ]] || perl -e 'alarm 300; exec @ARGV' xvfb-run -a gdb -batch -ex run -ex "bt 40" -ex "info threads" "$exe" 2>&1 | tail -70 || true      # it crashed: where? (142 = it was too slow)
     fi
 done
 if [[ -n "$only" ]]; then [[ ${#failed[@]} -eq 0 ]] && echo "PASSED: $only" && exit 0; exit 1; fi

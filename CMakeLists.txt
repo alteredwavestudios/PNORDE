@@ -309,6 +309,10 @@ target_link_libraries(PnordeDreamSequencer
 #
 # The VST3 build is unchanged unless -DPNORDE_BUILD_PROGRAM_STATE_TESTS=ON
 # is explicitly passed to CMake. Tests must not become release-time features.
+# Mac: the plug-ins above are for both kinds of Mac. The tests below only run here, so they are built for this Mac only (half the time).
+if(APPLE)
+    set(CMAKE_OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+endif()
 option(PNORDE_BUILD_PROGRAM_STATE_TESTS
        "Build optional JUCE Quick Program save/load integration test" OFF)
 
