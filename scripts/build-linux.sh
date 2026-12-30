@@ -59,10 +59,15 @@ if [[ -n "$only" ]]; then [[ ${#failed[@]} -eq 0 ]] && echo "PASSED: $only" && e
 rm -rf "$build/program-test"; mkdir -p "$build/program-test"
 xvfb-run -a -s "-screen 0 2560x1600x24" "$made/Standalone/$name" "--self-test=$PWD/$build/program-test" || failed+=("the program itself")
 cat "$build/program-test/result.txt" || true
-# PNORDE never goes online: the library for web addresses must not be in it (PnordeNoInternet.cpp does this on Windows).
+# PNORDE never goes online: the library for web addresses must not be in it, and `socket` leads nowhere (PnordeNoInternet.cpp).
+# And it says which system libraries it needs at least. Newer than Ubuntu 22.04 / Mint 21 (GLIBC 2.35, GLIBCXX 3.4.30) = it does not start there.
+newest() { objdump -T "$1" | grep -oE "$2_[0-9.]+" | sort -uV | tail -1; }
 for file in "$made/VST3/$name.vst3/Contents/"*-linux/"$name.so" "$made/LV2/$name.lv2/"*.so "$made/Standalone/$name"; do
     if ldd "$file" | grep -qi 'not found\|libcurl\|webkit'; then echo "FAIL: libraries of $file"; ldd "$file"; failed+=("libraries of $file"); fi
     if nm -D --undefined-only "$file" | grep -qw socket; then echo "FAIL: PNORDE could go online: $file"; failed+=("internet in $file"); fi
+    c=$(newest "$file" GLIBC); cpp=$(newest "$file" GLIBCXX); echo "$(basename "$file") needs $c and $cpp"
+    if [[ "$(printf '%s\n' "$c" GLIBC_2.35 | sort -V | tail -1)" != GLIBC_2.35 || "$(printf '%s\n' "$cpp" GLIBCXX_3.4.30 | sort -V | tail -1)" != GLIBCXX_3.4.30 ]]; then
+        echo "WARNING: this file does not start on Ubuntu 22.04 and Mint 21"; [[ "${CI:-}" != true ]] || failed+=("too new: $file"); fi
 done
 [[ ${#failed[@]} -eq 0 ]] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
 

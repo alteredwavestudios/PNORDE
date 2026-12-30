@@ -58,6 +58,7 @@ endif()
 if(NOT MSVC)
     add_compile_options(-ffp-contract=off)
 endif()
+# Linux: never put the C++ library into the plug-in (-static-libstdc++). Two such plug-ins in one DAW mix up their copies and crash.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND PNORDE_HARDENED)
     add_compile_definitions(_GLIBCXX_ASSERTIONS)                  # what _MSVC_STL_HARDENING is on Windows
 endif()
