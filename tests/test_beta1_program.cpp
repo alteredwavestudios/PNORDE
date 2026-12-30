@@ -8,6 +8,7 @@
 //   d  the About window: the credit, the licence, no warranty, the source. Nothing is cut off
 //   e  a DAW that does not tell the beat (LV2): PNORDE works it out (PnordeBeatFinder.h)
 //   f  whatever knob the DAW turns, the song remembers it
+//   g  a DAW opens a song on a thread of its own (Linux) while a program is being switched: all four programs arrive
 // HOW TO USE IT
 //   Build-And-Test.ps1 runs it.  --pictures <folder> saves pictures of the windows.
 // The finished .exe itself is checked by Build-And-Test.ps1 (--self-test, PnordeStandaloneApp.cpp).
@@ -15,6 +16,8 @@
 #define PNORDE_TEST_LOOKS_INSIDE 1
 #include "ComposerRig.h"
 #include "PlayRig.h"
+#include <atomic>
+#include <thread>
 
 namespace
 {
@@ -176,13 +179,28 @@ static void everyKnobIsSaved()
     }
 }
 
+// g: on Linux the song may come on another thread than the one that switches programs. Nothing may get mixed up.
+static void aSongComesOnItsOwnThread()
+{
+    auto p = make(juce::AudioProcessor::wrapperType_VST3); const auto name = [](int song, int i) { return "SONG " + juce::String(song) + " PROGRAM " + juce::String(i + 1); };
+    std::array<juce::MemoryBlock, 2> songs; for (int s = 0; s < 2; ++s) { for (int i = 0; i < 4; ++i) { p->selectProgram(i); p->setLaneName(0, name(s, i)); } p->selectProgram(0); songs[size_t(s)] = songIn(*p); }
+    for (int round = 0; round < 200; ++round)
+    {
+        const int s = round & 1; std::atomic<bool> done { false }; std::thread daw([&] { open(*p, songs[size_t(s)]); done = true; });
+        for (int k = round; !done; ++k) { p->selectProgram(k & 3); juce::Thread::sleep(k % 3 == 0 ? 1 : 0); }
+        daw.join(); juce::String all; bool right = true;
+        for (int i = 0; i < 4; ++i) { p->selectProgram(i); right = right && p->getLaneName(0) == name(s, i); all << p->getLaneName(0) << ", "; }
+        CHECK(right, "round " << round << ", wanted song " << s << ": " << all);
+    }
+}
+
 int main(int count, char** words)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::TemporaryFile settings(".settings"); PolyrhythmMIDIEditor::settingsFileForTests = settings.getFile();
     const auto rescued = juce::File::createTempFile("rescued"); PnordeSongRescue::folderForTests = rescued;
     juce::File pictures; for (int i = 1; i + 1 < count; ++i) if (juce::String(words[i]) == "--pictures") pictures = juce::File(juce::String(words[i + 1]));
-    itPlaysAlone(); itsWindow(pictures); thePorts(); about(pictures); theBeatIsFound(); everyKnobIsSaved();
+    itPlaysAlone(); itsWindow(pictures); thePorts(); about(pictures); theBeatIsFound(); everyKnobIsSaved(); aSongComesOnItsOwnThread();
     rescued.deleteRecursively();
     if (failures == 0) std::cout << "PASS: v1.0.0 beta, the program and the About window\n"; else std::cout << failures << " FAILURES\n";
     return failures == 0 ? 0 : 1;

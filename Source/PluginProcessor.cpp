@@ -6387,6 +6387,9 @@ void PolyrhythmMIDIProcessor::selectProgram(int index)
 // WHAT HAPPENS HERE: MESSAGE THREAD TIMER: UI/message-thread work is deliberately separated from processBlock. Program restoration may take milliseconds; do not run it on the audio callback.
 void PolyrhythmMIDIProcessor::timerCallback()
 {
+    // v1.0.0: a song is being opened or saved on another thread? Then look again in 8 ms. Never wait for it here.
+    const juce::ScopedTryLock free(programMutex);
+    if (!free.isLocked()) return;
     const auto request = pendingSequencedProgram.exchange(0, std::memory_order_acq_rel);
     // Read the request timestamp only for an active diagnostic session.
     // This is a best-effort measurement: fast overwritten requests may
@@ -6436,11 +6439,11 @@ void PolyrhythmMIDIProcessor::timerCallback()
 void PolyrhythmMIDIProcessor::applyPendingProgramChange(int selected)
 {
     selected = juce::jlimit(0, programCount - 1, selected);
-    const int previous = activeProgram.load(std::memory_order_acquire);
-    if (selected == previous) return;
+    if (selected == activeProgram.load(std::memory_order_acquire)) return;
 
     const juce::ScopedLock lock(programMutex);
-    if (selected == activeProgram.load(std::memory_order_acquire)) return;
+    const int previous = activeProgram.load(std::memory_order_acquire);      // only now: a song that was just opened may have changed it
+    if (selected == previous) return;
     const auto restoreStartUs = developerStats.enabled() ? pnordeDevClockUs() : 0;
     juce::MemoryBlock current;
     captureCurrentProgram(current);
@@ -6885,6 +6888,9 @@ bool PolyrhythmMIDIProcessor::loadValidatedState(const void* data, int sizeInByt
 // Calling this NEVER skips malformed-state rejection or the legacy defaults.
 bool PolyrhythmMIDIProcessor::loadValidatedTree(juce::ValueTree state, bool onlyLook)
 {
+    // v1.0.0: a DAW may open a song on one thread while a program is being switched on another (always so on Linux). One after
+    // the other: otherwise the song is taken for a single program, and three programs are lost. (Test: test_beta1_program.cpp, g.)
+    const juce::ScopedLock oneAtATime(programMutex);
     const int registeredParameters = getParameters().size();
     jassert(PnordeStateLimits::hasExpansionRoom(registeredParameters));
     if (!pnordeStateTreeIsSafe(state, registeredParameters)) return false;
