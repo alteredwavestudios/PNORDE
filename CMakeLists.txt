@@ -58,11 +58,8 @@ endif()
 if(NOT MSVC)
     add_compile_options(-ffp-contract=off)
 endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    if(PNORDE_HARDENED)
-        add_compile_definitions(_GLIBCXX_ASSERTIONS)              # what _MSVC_STL_HARDENING is on Windows
-    endif()
-    add_link_options(-static-libstdc++ -static-libgcc)            # so it also starts on another Linux
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND PNORDE_HARDENED)
+    add_compile_definitions(_GLIBCXX_ASSERTIONS)                  # what _MSVC_STL_HARDENING is on Windows
 endif()
 
 # JUCE is the external framework used to compile PNORDE.
