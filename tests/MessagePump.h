@@ -7,9 +7,12 @@
 // WHO USES IT
 //   WindowRig.h and test_v1100_window.cpp.
 // BE CAREFUL
+//   A Mac hands out only four messages at a time, and the Macs of GitHub are slow. So there pump(50) does not look at the clock: it
+//   waits for a timer of its own (every timer that was due earlier has had its turn by then) and for all messages sent until then.
 //   <windows.h> takes simple words like "small" for itself. That is why it is taken back at the end.
 // ============================================================================
 #pragma once
+#include <memory>
 #if defined(_WIN32)
  #ifndef NOMINMAX
   #define NOMINMAX
@@ -25,6 +28,16 @@ namespace juce::detail { bool dispatchNextMessageOnSystemQueue(bool returnIfNoPe
 
 namespace
 {
+#if defined(__APPLE__)
+struct PumpEnd final : juce::Timer { bool reached = false; void timerCallback() override { stopTimer(); reached = true; } };
+void pump(int ms)
+{
+    const auto giveUp = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(ms) + 20000u;      // never wait for ever
+    const auto until = [&](const bool& done) { while (!done && juce::Time::getMillisecondCounter() < giveUp) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.004, false); };
+    PumpEnd end; end.startTimer(juce::jmax(1, ms)); until(end.reached);
+    const auto last = std::make_shared<bool>(false); juce::MessageManager::callAsync([last] { *last = true; }); until(*last);
+}
+#else
 void pump(int ms)
 {
     const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(ms);
@@ -34,12 +47,11 @@ void pump(int ms)
         MSG m;
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
         Sleep(4);
-       #elif defined(__APPLE__)
-        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.004, false);
        #else
         while (juce::detail::dispatchNextMessageOnSystemQueue(true)) {}
         juce::Thread::sleep(4);
        #endif
     }
 }
+#endif
 }

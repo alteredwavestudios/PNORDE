@@ -73,6 +73,10 @@ public:
     // A shade from one colour at the top to another at the bottom, to fill something with that is as high as `area`.
     juce::FillType shade(juce::Rectangle<float> area, juce::Colour top, juce::Colour bottom)
     {
+       #if JUCE_MAC
+        // A Mac paints such a shade quickly by itself, and a picture that is repeated gets edges there (seen by test_v2400_smooth.cpp).
+        return juce::ColourGradient(top, area.getX(), area.getY(), bottom, area.getX(), area.getBottom(), false);
+       #else
         const int rows = juce::jlimit(2, 2048, juce::roundToInt(std::ceil(area.getHeight())));
         const auto& image = find({ 2, top.getARGB(), bottom.getARGB(), rows }, [&]
         {
@@ -90,6 +94,7 @@ public:
         });
         const float high = area.getHeight() / static_cast<float>(rows);
         return { image, juce::AffineTransform::scale(1.0f, high).translated(area.getX(), area.getY() - high) };
+       #endif
     }
     size_t remembered() const noexcept { return pictures.size(); }       // tests
 

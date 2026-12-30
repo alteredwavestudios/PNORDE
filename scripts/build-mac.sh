@@ -9,7 +9,7 @@
 # HOW TO USE IT
 #   You need Xcode, CMake and Ninja (brew install cmake ninja). In a terminal, in the folder of PNORDE:
 #     bash scripts/build-mac.sh                 everything
-#     bash scripts/build-mac.sh --only PnordeV2200RatchetTests     one test, to find a mistake
+#     bash scripts/build-mac.sh --only PnordeV2200RatchetTests     one test (or a few), with every word it says, to find a mistake
 #     bash scripts/build-mac.sh --install       and copy the plug-ins into your own plug-in folders (needed for auval)
 #   JUCE_PATH=/path/to/JUCE uses a JUCE you have already.
 # BE CAREFUL
@@ -40,25 +40,30 @@ tests=(); while read -r test where; do [[ "$test" == Pnorde* && "$where" != wind
 cmake --build "$build" --parallel $jobs --target PnordeDreamSequencer_AU PnordeDreamSequencer_VST3 PnordeDreamSequencer_LV2 PnordeDreamSequencer_Standalone "${tests[@]}" -- -k 0 || failed+=("the build")      # the other tests still run
 
 echo "[2/4] Test"
+lines=20; [[ -z "$only" ]] || lines=300      # how much of a failed test is shown
 ulimit -s hard || true                       # some tests need much room for their own lists
 mkdir -p "$build/test-logs"                  # a test that hangs is stopped after 20 minutes (alarm)
 for test in "${tests[@]}"; do
     exe=$(find "$build" -type f -perm +111 -name "$test" | head -1)
     if [[ -n "$exe" ]] && perl -e 'alarm 1200; exec @ARGV' "$exe" > "$build/test-logs/$test.txt" 2>&1; then echo "PASS: $test"
-    else code=$?; echo "FAIL: $test ($code)"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test")
+    else code=$?; echo "FAIL: $test ($code)"; tail -$lines "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test")
         [[ $code -lt 128 || $code == 142 ]] || perl -e 'alarm 300; exec @ARGV' lldb -b -o run -k "bt all" -k quit "$exe" 2>&1 | tail -90 || true      # it crashed: where? (142 = it was too slow)
     fi
 done
-if [[ -n "$only" ]]; then [[ ${#failed[@]} -eq 0 ]] && echo "PASSED: $only" && exit 0; exit 1; fi
 rm -rf "$build/program-test"; mkdir -p "$build/program-test"
 "$made/Standalone/$name.app/Contents/MacOS/$name" "--self-test=$PWD/$build/program-test" || failed+=("the program itself")
 cat "$build/program-test/result.txt" || true
 for part in "AU/$name.component" "VST3/$name.vst3" "Standalone/$name.app"; do
     lipo -info "$made/$part/Contents/MacOS/$name" | grep -q "x86_64" && lipo -info "$made/$part/Contents/MacOS/$name" | grep -q "arm64" || failed+=("$part is not for both kinds of Mac")
 done
+lv2="$made/LV2/$name.lv2/lib$name.so"
+lipo -info "$lv2" | grep -q "x86_64" && lipo -info "$lv2" | grep -q "arm64" || failed+=("the LV2 is not for both kinds of Mac")
 
 echo "[3/4] Sign"
-for part in "AU/$name.component" "VST3/$name.vst3" "LV2/$name.lv2" "Standalone/$name.app"; do codesign --force --deep --sign - "$made/$part"; done
+# An LV2 is only a folder for a Mac: the file inside is signed.
+for part in "AU/$name.component" "VST3/$name.vst3" "LV2/$name.lv2/lib$name.so" "Standalone/$name.app"; do
+    codesign --force --deep --sign - "$made/$part" && codesign --verify --strict "$made/$part" || failed+=("the signature of $part")
+done
 if [[ $install == yes ]]; then
     mkdir -p ~/Library/Audio/Plug-Ins/{Components,VST3,LV2}
     ditto "$made/AU/$name.component" ~/Library/Audio/Plug-Ins/Components/"$name.component"
@@ -67,6 +72,7 @@ if [[ $install == yes ]]; then
     auval -v aumu PnDr AlWS || failed+=("auval, Apple's check of the AU")
 fi
 [[ ${#failed[@]} -eq 0 ]] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
+[[ -z "$only" ]] || { echo "PASSED: $only"; exit 0; }
 
 echo "[4/4] Pack"
 pack="$build/dist/PNORDE for Mac"; rm -rf "$build/dist"; mkdir -p "$pack/Licences"
