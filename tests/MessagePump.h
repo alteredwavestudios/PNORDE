@@ -9,6 +9,7 @@
 // BE CAREFUL
 //   A Mac hands out only four messages at a time, and the Macs of GitHub are slow. So there pump(50) does not look at the clock: it
 //   waits for a timer of its own (every timer that was due earlier has had its turn by then) and for all messages sent until then.
+//   PNORDE's windows count 30 beats a second ("12 beats of calm"). So it waits for that many beats, too, however slow they come.
 //   <windows.h> takes simple words like "small" for itself. That is why it is taken back at the end.
 // ============================================================================
 #pragma once
@@ -29,12 +30,13 @@ namespace juce::detail { bool dispatchNextMessageOnSystemQueue(bool returnIfNoPe
 namespace
 {
 #if defined(__APPLE__)
-struct PumpEnd final : juce::Timer { bool reached = false; void timerCallback() override { stopTimer(); reached = true; } };
+struct PumpEnd final : juce::Timer { int left = 1; bool reached = false; void timerCallback() override { if (--left <= 0) { stopTimer(); reached = true; } } };
 void pump(int ms)
 {
     const auto giveUp = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(ms) + 20000u;      // never wait for ever
     const auto until = [&](const bool& done) { while (!done && juce::Time::getMillisecondCounter() < giveUp) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.004, false); };
-    PumpEnd end; end.startTimer(juce::jmax(1, ms)); until(end.reached);
+    PumpEnd end, beats; end.startTimer(juce::jmax(1, ms)); beats.left = ms / 33; beats.reached = beats.left < 1; if (!beats.reached) beats.startTimer(33);
+    until(end.reached); until(beats.reached);
     const auto last = std::make_shared<bool>(false); juce::MessageManager::callAsync([last] { *last = true; }); until(*last);
 }
 #else
