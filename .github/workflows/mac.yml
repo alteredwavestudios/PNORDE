@@ -3,6 +3,11 @@
 name: Mac
 on:
   workflow_dispatch:
+    inputs:
+      trial:
+        description: "Only a try: tell me what fails, but do not send an e-mail"
+        type: boolean
+        default: false
   pull_request:
 permissions:
   contents: read
@@ -10,6 +15,7 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 180
+    continue-on-error: ${{ inputs.trial == true }}
     steps:
       - uses: actions/checkout@v4
         with:

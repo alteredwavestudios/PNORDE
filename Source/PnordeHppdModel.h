@@ -868,7 +868,8 @@ inline Config makeVariation(int index, const Config& keep)
         const bool lane = m.source < laneSources;
         m.aspect = m.source == sourceNote ? (rng.next() < 0.7f ? hit : value)
                  : lane ? (rng.next() < 0.55f ? hit : value) : value;
-        m.depth = rng.range(0.15f, 0.5f) * (rng.next() < 0.18f ? -1.0f : 1.0f);
+        const float way = rng.next() < 0.18f ? -1.0f : 1.0f;      // a line of its own: two throws in one line may fall in another order on a Mac
+        m.depth = rng.range(0.15f, 0.5f) * way;
     }
     c.xy[0] = { rng.pick(7), value, rng.pick(7), rng.next() < 0.5f ? value : glide,
                 xyOrbit, rng.range(0.25f, 0.6f), rng.range(0.4f, 0.85f) };

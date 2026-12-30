@@ -109,7 +109,7 @@ static void theCog()
         CHECK(e.ratchetCell != nullptr && e.ratchetCell->storedStep() == stored && p.getLaneValue(row, stored) == before && e.undoStates.size() == 2, "a click opens it and changes nothing, " << e.undoStates.size()); e.ratchetCell.reset();
         e.mouseDown(at(e, c, c)); for (int k = 1; k <= 6; ++k) e.mouseDrag(at(e, c.translated(0.0f, -6.0f * float(k)), c)); e.mouseUp(at(e, c.translated(0.0f, -36.0f), c)); CHECK(e.ratchetCell == nullptr && p.getLaneValue(row, stored) > before, "a drag changes the hits: " << p.getLaneValue(row, stored));
         e.mouseDown(at(e, c, c)); e.mouseDrag(at(e, c.translated(1.0f, 1.0f), c)); e.mouseUp(at(e, c.translated(1.0f, 1.0f), c)); CHECK(e.ratchetCell != nullptr, "a hand that shakes a little still clicks"); e.ratchetCell.reset();
-        for (int mods : { int(juce::ModifierKeys::rightButtonModifier), int(juce::ModifierKeys::leftButtonModifier) | int(juce::ModifierKeys::ctrlModifier) }) { e.mouseDown(at(e, c, c, mods)); e.mouseUp(at(e, c, c, mods)); CHECK(e.ratchetCell == nullptr, "not with the right button or CTRL"); e.dismissContainedPanel(); }
+        for (int mods : { int(juce::ModifierKeys::rightButtonModifier), int(juce::ModifierKeys::leftButtonModifier) | int(juce::ModifierKeys::commandModifier) }) { e.mouseDown(at(e, c, c, mods)); e.mouseUp(at(e, c, c, mods)); CHECK(e.ratchetCell == nullptr, "not with the right button or CTRL"); e.dismissContainedPanel(); }
         juce::PopupMenu::dismissAllActiveMenus();
     }
     // it spins, softly in and out, and only where it is

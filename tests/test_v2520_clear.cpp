@@ -255,8 +255,8 @@ static void theUndo()
     std::vector<juce::String> been { now() }; CHECK(!h.forward.isEnabled() || h.undone.isEmpty(), "nothing to bring back");
     for (int i = 0; i < 5; ++i) { r.press("REROLL"); settle(); been.push_back(now()); } h.hits.setValue(80, juce::sendNotificationSync); settle(); been.push_back(now());
     for (size_t i = been.size() - 1; i-- > 0;) { r.press("UNDO", "REROLL"); CHECK(now() == been[i], "UNDO " << i); settle(); } r.press("UNDO", "REROLL"); CHECK(now() == been[0], "not past the beginning");
-    for (size_t i = 1; i < been.size(); ++i) { h.timerCallback(); CHECK(h.forward.isEnabled(), "REDO is lit"); if (i % 2) r.press("REDO", "REROLL"); else h.keyPressed(juce::KeyPress('y', juce::ModifierKeys::ctrlModifier, 0)); CHECK(now() == been[i], "REDO " << i); settle(); }
-    h.keyPressed(juce::KeyPress('z', juce::ModifierKeys::ctrlModifier, 0)); r.press("REROLL"); settle(); CHECK(h.undone.isEmpty(), "something new: nothing left to bring back"); const auto fresh = now(); r.press("REDO", "REROLL"); CHECK(now() == fresh, "REDO does nothing");
+    for (size_t i = 1; i < been.size(); ++i) { h.timerCallback(); CHECK(h.forward.isEnabled(), "REDO is lit"); if (i % 2) r.press("REDO", "REROLL"); else h.keyPressed(juce::KeyPress('y', juce::ModifierKeys::commandModifier, 0)); CHECK(now() == been[i], "REDO " << i); settle(); }
+    h.keyPressed(juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0)); r.press("REROLL"); settle(); CHECK(h.undone.isEmpty(), "something new: nothing left to bring back"); const auto fresh = now(); r.press("REDO", "REROLL"); CHECK(now() == fresh, "REDO does nothing");
 }
 
 // The song of the tests that look at the hands: chords far apart, a strum on every one of them.
