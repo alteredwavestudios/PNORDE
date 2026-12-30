@@ -17,7 +17,8 @@
  #include <windows.h>
  #undef small
 #elif defined(__APPLE__)
- #include <CoreFoundation/CoreFoundation.h>
+// The two things from Apple's CoreFoundation, written down by hand: its header has a "Point" and a "Size" of its own, JUCE has them, too.
+extern "C" { extern const struct __CFString* const kCFRunLoopDefaultMode; int CFRunLoopRunInMode(const struct __CFString* mode, double seconds, unsigned char stopAfterOne); }
 #else
 namespace juce::detail { bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages); }      // JUCE's own way on Linux (juce_Messaging_linux.cpp)
 #endif
