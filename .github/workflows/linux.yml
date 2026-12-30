@@ -15,7 +15,18 @@ jobs:
         with:
           submodules: true
       - run: bash scripts/build-linux.sh --packages
-      - run: bash scripts/build-linux.sh --install
+      - run: sudo apt-get install -y ccache
+      - uses: actions/cache/restore@v4          # what the run before has built, so this one only builds what is new
+        with:
+          path: ~/ccache
+          key: linux-${{ github.run_id }}
+          restore-keys: linux-
+      - run: CCACHE_DIR=~/ccache CCACHE_MAXSIZE=3G bash scripts/build-linux.sh --install
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ~/ccache
+          key: linux-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         if: success()
         with:

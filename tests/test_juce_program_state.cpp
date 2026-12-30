@@ -229,7 +229,7 @@ void scramble(PolyrhythmMIDIProcessor& p, Dice& d)
     p.setPlayback(d(0, 3)); p.setChordMatch(d.yes()); for (int i = 0; i < 6; ++i) p.setChordFollowScale(d(0, PolyrhythmMIDIProcessor::maxSteps - 1), d.yes()); if (d.yes()) p.beforeScaleTurns();
     // v0.25.2: CHORD and STRUM have a chance and turns, too, and their strips can stand below any lane
     // (dice of their own, so the songs of the older versions stay as they were)
-    static int nth = 0; Dice more { 2520 + nth++ };
+    static int nth = 0; Dice more { static_cast<std::uint64_t>(2520 + nth++) };
     for (int row : { P::chordRow, P::strumRow }) { const bool chance = more.yes(), turns = more.yes(); for (int step = 0; step < P::maxSteps; ++step) { p.setCellProbability(row, step, chance ? more(-5, 105) : 100); p.setCellRounds(row, step, turns && more.yes() ? more(-5, 2600) : 0); } }
     if (more.yes()) { const int strum = more(-2, 30), bass = more(-2, 30); p.setStripPlaces(strum, bass, more.yes()); }
     if (const int row = p.getMutateRow(); row >= 0 && d.yes()) { for (int step = 0; step < P::maxSteps; ++step) p.setLaneValue(row, step, d(30, PnordeMutate::most)); lockAMutation(p, row); }
