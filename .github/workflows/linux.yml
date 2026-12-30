@@ -8,6 +8,10 @@ on:
         description: "Only a try: tell me what fails, but do not send an e-mail"
         type: boolean
         default: false
+      only:
+        description: "Only this test, or empty for all"
+        type: string
+        default: ""
   pull_request:
 permissions:
   contents: read
@@ -27,7 +31,9 @@ jobs:
           path: ~/ccache
           key: linux-${{ github.run_id }}
           restore-keys: linux-
-      - run: CCACHE_DIR=~/ccache CCACHE_MAXSIZE=3G bash scripts/build-linux.sh --install
+      - run: CCACHE_DIR=~/ccache CCACHE_MAXSIZE=3G bash scripts/build-linux.sh --install --only "$ONLY"
+        env:
+          ONLY: ${{ inputs.only }}
       - uses: actions/cache/save@v4
         if: always()
         with:

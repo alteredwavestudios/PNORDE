@@ -10,6 +10,7 @@
 #   In a terminal, in the folder of PNORDE:
 #     bash scripts/build-linux.sh --packages    first, once: installs what is needed (Ubuntu, Debian, Mint; asks for your password)
 #     bash scripts/build-linux.sh               everything
+#     bash scripts/build-linux.sh --only PnordeV2200RatchetTests     one test, to find a mistake
 #     bash scripts/build-linux.sh --install     and copy the plug-ins into your own folders (~/.vst3, ~/.lv2, ~/.local/bin)
 #   JUCE_PATH=/path/to/JUCE uses a JUCE you have already.
 # BE CAREFUL
@@ -24,12 +25,13 @@ made="$build/PnordeDreamSequencer_artefacts/Release"
 [[ "$(uname)" == "Linux" ]] || { echo "This script is for Linux. Windows: scripts/Build-And-Test.ps1, Mac: scripts/build-mac.sh"; exit 1; }
 if [[ "${1:-}" == "--packages" ]]; then
     sudo apt-get update
-    sudo apt-get install -y clang cmake ninja-build pkg-config git xvfb fonts-dejavu-core libasound2-dev libjack-jackd2-dev ladspa-sdk libfreetype-dev \
+    sudo apt-get install -y gdb clang cmake ninja-build pkg-config git xvfb fonts-dejavu-core libasound2-dev libjack-jackd2-dev ladspa-sdk libfreetype-dev \
         libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev \
         libegl-dev libglu1-mesa-dev mesa-common-dev
     exit 0
 fi
-install=no; [[ "${1:-}" == "--install" ]] && install=yes
+install=no; only=
+while [[ $# -gt 0 ]]; do case "$1" in --install) install=yes;; --only) only="$2"; shift;; esac; shift; done
 [[ -n "${JUCE_PATH:-}" || -d third_party/JUCE/modules ]] || git submodule update --init --depth 1 third_party/JUCE
 
 echo "[1/3] Build"
@@ -39,7 +41,8 @@ fast=$(command -v ccache || true)            # ccache, if you have it: what was 
 # -w: no warnings here, so an error is easy to see (Visual Studio shows the warnings). -k 0: go on after an error, to see all of them.
 cmake -S . -B "$build" -G Ninja ${fast:+"-DCMAKE_CXX_COMPILER_LAUNCHER=$fast" "-DCMAKE_OBJCXX_COMPILER_LAUNCHER=$fast"} -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "${switches[@]}" ${JUCE_PATH:+"-DPNORDE_JUCE_DIR=$JUCE_PATH"}
 failed=()
-tests=(); while read -r test only; do [[ "$test" == Pnorde* && "$only" != windows ]] && tests+=("$test"); done < tests/all-tests.txt
+tests=(); while read -r test where; do [[ "$test" == Pnorde* && "$where" != windows ]] && tests+=("$test"); done < tests/all-tests.txt
+[[ -z "$only" ]] || tests=($only)
 cmake --build "$build" --target PnordeDreamSequencer_VST3 PnordeDreamSequencer_LV2 PnordeDreamSequencer_Standalone "${tests[@]}" -- -k 0 || failed+=("the build")      # the other tests still run
 
 echo "[2/3] Test"
@@ -48,14 +51,18 @@ mkdir -p "$build/test-logs"                  # a test that hangs is stopped afte
 for test in "${tests[@]}"; do
     exe=$(find "$build" -type f -executable -name "$test" | head -1)
     if [[ -n "$exe" ]] && perl -e 'alarm 1200; exec @ARGV' xvfb-run -a -s "-screen 0 2560x1600x24" "$exe" > "$build/test-logs/$test.txt" 2>&1; then echo "PASS: $test"
-    else echo "FAIL: $test"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test"); fi
+    else code=$?; echo "FAIL: $test ($code)"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test")
+        [[ $code -lt 128 ]] || xvfb-run -a gdb -batch -ex run -ex "bt 40" -ex "info threads" "$exe" 2>&1 | tail -70 || true      # it crashed: where?
+    fi
 done
+if [[ -n "$only" ]]; then [[ ${#failed[@]} -eq 0 ]] && echo "PASSED: $only" && exit 0; exit 1; fi
 rm -rf "$build/program-test"; mkdir -p "$build/program-test"
 xvfb-run -a -s "-screen 0 2560x1600x24" "$made/Standalone/$name" "--self-test=$PWD/$build/program-test" || failed+=("the program itself")
 cat "$build/program-test/result.txt" || true
 # PNORDE never goes online: the library for web addresses must not be in it (PnordeNoInternet.cpp does this on Windows).
 for file in "$made/VST3/$name.vst3/Contents/"*-linux/"$name.so" "$made/LV2/$name.lv2/"*.so "$made/Standalone/$name"; do
     if ldd "$file" | grep -qi 'not found\|libcurl\|webkit'; then echo "FAIL: libraries of $file"; ldd "$file"; failed+=("libraries of $file"); fi
+    if nm -D --undefined-only "$file" | grep -qw socket; then echo "FAIL: PNORDE could go online: $file"; failed+=("internet in $file"); fi
 done
 [[ ${#failed[@]} -eq 0 ]] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
 

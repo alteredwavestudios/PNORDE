@@ -9,6 +9,7 @@
 # HOW TO USE IT
 #   You need Xcode, CMake and Ninja (brew install cmake ninja). In a terminal, in the folder of PNORDE:
 #     bash scripts/build-mac.sh                 everything
+#     bash scripts/build-mac.sh --only PnordeV2200RatchetTests     one test, to find a mistake
 #     bash scripts/build-mac.sh --install       and copy the plug-ins into your own plug-in folders (needed for auval)
 #   JUCE_PATH=/path/to/JUCE uses a JUCE you have already.
 # BE CAREFUL
@@ -20,7 +21,8 @@ cd "$(dirname "$0")/.."
 build=build-mac
 name="PNORDE - Dream Sequencer"
 made="$build/PnordeDreamSequencer_artefacts/Release"
-install=no; [[ "${1:-}" == "--install" ]] && install=yes
+install=no; only=
+while [[ $# -gt 0 ]]; do case "$1" in --install) install=yes;; --only) only="$2"; shift;; esac; shift; done
 [[ "$(uname)" == "Darwin" ]] || { echo "This script is for a Mac. On Windows: scripts/Build-And-Test.ps1"; exit 1; }
 [[ -n "${JUCE_PATH:-}" || -d third_party/JUCE/modules ]] || git submodule update --init --depth 1 third_party/JUCE
 
@@ -31,7 +33,8 @@ fast=$(command -v ccache || true)            # ccache, if you have it: what was 
 # -w: no warnings here, so an error is easy to see (Visual Studio shows the warnings). -k 0: go on after an error, to see all of them.
 cmake -S . -B "$build" -G Ninja ${fast:+"-DCMAKE_CXX_COMPILER_LAUNCHER=$fast" "-DCMAKE_OBJCXX_COMPILER_LAUNCHER=$fast"} -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w -DCMAKE_OBJCXX_FLAGS=-w "${switches[@]}" ${JUCE_PATH:+"-DPNORDE_JUCE_DIR=$JUCE_PATH"}
 failed=()
-tests=(); while read -r test only; do [[ "$test" == Pnorde* && "$only" != windows ]] && tests+=("$test"); done < tests/all-tests.txt
+tests=(); while read -r test where; do [[ "$test" == Pnorde* && "$where" != windows ]] && tests+=("$test"); done < tests/all-tests.txt
+[[ -z "$only" ]] || tests=($only)
 cmake --build "$build" --target PnordeDreamSequencer_AU PnordeDreamSequencer_VST3 PnordeDreamSequencer_LV2 PnordeDreamSequencer_Standalone "${tests[@]}" -- -k 0 || failed+=("the build")      # the other tests still run
 
 echo "[2/4] Test"
@@ -40,8 +43,11 @@ mkdir -p "$build/test-logs"                  # a test that hangs is stopped afte
 for test in "${tests[@]}"; do
     exe=$(find "$build" -type f -perm +111 -name "$test" | head -1)
     if [[ -n "$exe" ]] && perl -e 'alarm 1200; exec @ARGV' "$exe" > "$build/test-logs/$test.txt" 2>&1; then echo "PASS: $test"
-    else echo "FAIL: $test"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test"); fi
+    else code=$?; echo "FAIL: $test ($code)"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test")
+        [[ $code -lt 128 ]] || lldb -b -o run -k "bt all" -k quit "$exe" 2>&1 | tail -90 || true      # it crashed: where?
+    fi
 done
+if [[ -n "$only" ]]; then [[ ${#failed[@]} -eq 0 ]] && echo "PASSED: $only" && exit 0; exit 1; fi
 rm -rf "$build/program-test"; mkdir -p "$build/program-test"
 "$made/Standalone/$name.app/Contents/MacOS/$name" "--self-test=$PWD/$build/program-test" || failed+=("the program itself")
 cat "$build/program-test/result.txt" || true

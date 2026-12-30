@@ -86,6 +86,7 @@ juce::String firstDifference(const juce::StringArray& a, const juce::StringArray
 
 int main()
 {
+    std::cout << std::unitbuf;                       // what is written is there, even if a plug-in crashes
     juce::ScopedJuceInitialiser_GUI gui;
     juce::VST3PluginFormat vst3; juce::LV2PluginFormat lv2;
     // Songs find an LV2 plug-in by its name, not by its file. The name must never change (CMakeLists.txt, LV2URI).
@@ -93,7 +94,7 @@ int main()
     const juce::String name = "https://github.com/alteredwavestudios/PNORDE";
     CHECK(found.size() == 1 && found[0]->fileOrIdentifier == name, "the name of the LV2 plug-in, found: " << found.size());
     auto a = open(vst3, built("VST3/PNORDE - Dream Sequencer.vst3").getFullPathName()), b = open(lv2, name), again = open(lv2, name);
-    CHECK(a != nullptr && b != nullptr && again != nullptr, "both plug-ins open");
+    CHECK(a != nullptr && b != nullptr && again != nullptr, "both plug-ins open"); std::cout << "both plug-ins are open\n";
     if (failures > 0) return 1;
     CHECK(b->acceptsMidi() && b->producesMidi() && b->getName() == a->getName(), "what a DAW is told: " << b->getName());
     int notes = 0, loud = 0;

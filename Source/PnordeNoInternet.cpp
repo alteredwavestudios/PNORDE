@@ -14,7 +14,7 @@
 //   `socket` of a Windows library. The linker takes the first one it finds, and ours comes first.
 //
 // HOW TO CHANGE IT
-//   A newer JUCE may use one more function. Then Build-And-Test.ps1 stops with "NETWORK LIBRARY FOUND".
+//   Windows: a newer JUCE may use one more function. Then Build-And-Test.ps1 stops with "NETWORK LIBRARY FOUND".
 //   Look for its name with:   dumpbin -imports "PNORDE - Dream Sequencer.vst3"
 //   and add one line at the end of this file.
 //
@@ -112,4 +112,9 @@ PNORDE_DEAD_END(htonl, turn32)
 PNORDE_DEAD_END(ntohl, turn32)
 // This one is also called by its plain name.
 extern "C" std::intptr_t __WSAFDIsSet() { return 0; }
+#else
+#include <cerrno>
+// Linux and Mac: every connection begins with `socket`, so one dead end is enough. "hidden" = only for PNORDE itself; the
+// sound system and the DAW keep the real one. (On a Mac the web code belongs to macOS, not to PNORDE. Nothing here calls it.)
+extern "C" __attribute__((visibility("hidden"))) int socket(int, int, int) { errno = EACCES; return -1; }      // access denied
 #endif
