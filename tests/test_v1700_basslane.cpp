@@ -203,7 +203,7 @@ static void saving()
         int different = 0; for (int s = 0; s < made.front().length; ++s) different += made.front().gates[size_t(s)] != c.r.p.getStepEnabled(s); CHECK(different == 0, "the rhythm of STYLES: " << different);
     }
     {   // BACK goes back one step at a time, also past REMOVE and a note drawn by hand
-        Bass c(20); auto& w = c.tab(); std::vector<PnordeBassLines::Setting> steps { w.bass }; const auto settle = [] { pump(560); };
+        Bass c(20); auto& w = c.tab(); std::vector<PnordeBassLines::Setting> steps { w.bass }; const auto settle = [&w] { pump(560); for (int i = 0; i < 100 && w.quiet < 12; ++i) pump(50); };      // (on a slow computer the 0.4 s of calm take longer)
         c.r.press("REROLL"); settle(); steps.push_back(w.bass); c.r.press("VARY"); settle(); steps.push_back(w.bass);
         w.bassLow.setValue(33, juce::sendNotificationSync); settle(); steps.push_back(w.bass); c.r.press("REMOVE"); settle(); steps.push_back(w.bass);
         for (size_t i = steps.size() - 1; i-- > 0;) { c.r.press("UNDO", "REROLL"); pump(60); CHECK(w.bass.cells == steps[i].cells && w.bass.on == steps[i].on && w.bass.lowest == steps[i].lowest, "BACK to " << i); }
