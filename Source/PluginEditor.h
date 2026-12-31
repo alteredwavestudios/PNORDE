@@ -46,6 +46,7 @@
 #include "PnordeChordArrows.h"
 #include "PnordeUnsaved.h"
 #include "PnordeAccess.h"
+#include "PnordeGraphics.h"
 #include "PnordeHandedness.h"
 #include "PnordeFooterGeometry.h"
 #include "PnordeSheetMusic.h"
@@ -399,10 +400,15 @@ public:
     // v0.24.0: paint() and paintOverChildren() in parts, so that they can be kept in layers (PnordeLayers.h).
     void paintGround(juce::Graphics&);                  // background and header
     void paintHppdBehind(juce::Graphics&);
+    void paintDimmer(juce::Graphics&);                  // DARKNESS over the lanes, and what shines through it all the time
+    std::vector<PnordePictures::Glow> glows() const;    // v1.0.0: the glow of every lit cell, as it is now
+    void paintGlows(juce::Graphics&);
     void paintLights(juce::Graphics&);                  // the dimmer and what shines above it
     void paintHppdOver(juce::Graphics&);
     void paintNames(juce::Graphics&);                   // names, markers, handles
     void keepWindowsClear(juce::Graphics&) const;       // nothing of these may be drawn over an open window
+    juce::RectangleList<int> windowsInFront() const;    // ... and these are the open windows
+    PnordeOnePass::Sheet sheetBetween() const;          // v1.0.0: HPPD and the glows, for the page that is put together in one go
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
@@ -465,6 +471,10 @@ public:
     void showSongWarning(bool fileFailed = false);      // a song PNORDE could not read
     void say(const juce::String& title, const juce::String& text, const juce::File& file = {}, bool good = false);
     bool noticeOpen() const { return notice != nullptr && notice->isVisible(); }
+    // v1.0.0: Ableton Live takes no MIDI from an AU. Only the VST3, or a virtual MIDI cable, reaches a synth on another track there.
+    bool dawTakesNoMidi() const;
+    void tellAboutBridge();                             // says so, once on this computer
+    inline static bool liveForTests = false;            // a test pretends to be in Ableton Live
     std::unique_ptr<juce::Component> notice;            // the message while it is (or was) open
     // v0.11.0: one lane, copied. Shared by every PNORDE in this program (message thread).
     inline static PolyrhythmMIDIProcessor::LaneClip copiedLane;
@@ -574,6 +584,9 @@ private:
     bool rowOutsideClip(const juce::Graphics& g, int row, float reach = 0.0f) const;
     // v0.11.0 partial redraws (see glowReach in the .cpp).
     float glowReach(float cellWidth, bool auxiliary) const;
+    juce::Rectangle<int> workArea() const;
+    struct CellFlash { float beat, edit, hover; float all() const noexcept { return juce::jlimit(0.0f, 1.0f, juce::jmax(beat, edit) + hover); } };
+    CellFlash flashOf(int row, int display, int index) const;
     juce::Rectangle<float> columnArea(juce::Rectangle<float> box, float laneTop) const;
     void repaintColumn(juce::Rectangle<float> box, float laneTop, float reach, int which = PnordeLayers::all);      // which: the layers (v0.24.0)
     juce::Rectangle<int> hoverArea(juce::Point<float> point, int& zone) const;
@@ -609,7 +622,7 @@ private:
     void repaintRail(float laneTop, int which = PnordeLayers::all);
     void repaintLayers(juce::Rectangle<int> area, int which);
     // v0.24.0: how bright a cell is drawn, in 40 steps. A step is too small to see, and saves drawing the cell every time.
-    static float shownActivity(float light) noexcept { return std::round(juce::jlimit(0.0f, 1.0f, light) * 40.0f) / 40.0f; }
+    static float shownActivity(float light) noexcept { return PnordeGraphics::retro() ? PnordeGraphics::oldLight(light) : std::round(juce::jlimit(0.0f, 1.0f, light) * 40.0f) / 40.0f; }
     // v0.7.9 HPPD v2: footer control, patch/effect config and the open panel.
     PnordeHppdButton hppdButton;
     // v0.24.0: HPPD is a hidden extra (PnordeSecrets.h). It has a button when HPPD MODE is on, or when this song uses it.
@@ -873,7 +886,9 @@ private:
     std::unique_ptr<juce::VBlankAttachment> screen;     // calls beatOfScreen() for each picture of the screen
     double lastScreenBeat = -1.0e9, screenMs = 16.7;
     int cellTurns = 0;                                  // the cells follow their lights every second time
-    int beatsWaited = 0, beatsPerTick = 1, pace = 1;    // pace 0 ... 2: how often the lanes may be drawn
+    int beatsWaited = 0, beatsPerTick = 1;
+    PnordeGraphics::Pace pace;                           // how often the lanes may be drawn
+    double wantedHz = 0.0, monitorHz = 60.0;             // v1.0.0: how many pictures a second should come now (0 = it does not matter), and how many the screen shows
     // The arrows < > of a lane: the new steps slide into their place. shown = the page before, x = how far they still are.
     struct Slide { int shown = -1; float x = 0.0f; };
     std::array<Slide, lanes + 2> slides {};             // [lanes] = PROGRAM, [lanes + 1] = CHORD
@@ -901,6 +916,12 @@ private:
     std::optional<juce::Rectangle<float>> thingUnderMouse();
     bool glowOn() const;
     int accessSeen = 0;
+    // v1.0.0 GRAPHICS QUALITY (PnordeGraphics.h)
+    void readGraphics();
+    void setGraphics(int mode);
+    void setCrt(bool on);
+    void useGraphics(int wish, int found);
+    PnordeGraphics::Judge graphicsJudge;
     // v0.23.0 the BEGINNING marker and CROP (PnordeLaneMarkers.inl)
     juce::Rectangle<float> anyCell(int row, int local) const;
     int pageOf(int row) const noexcept;

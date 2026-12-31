@@ -17,11 +17,11 @@ It needs no password. Or copy the files yourself:
 
 | File | What for | Folder |
 |---|---|---|
-| `PNORDE - Dream Sequencer.lv2` | Ardour, Qtractor, Carla, REAPER | `~/.lv2` |
-| `PNORDE - Dream Sequencer.vst3` | Bitwig, REAPER, Ardour, Carla | `~/.vst3` |
+| `PNORDE - Dream Sequencer.vst3` | Bitwig, REAPER, Ardour, Carla. Take this one if your DAW can use it | `~/.vst3` |
+| `PNORDE - Dream Sequencer.lv2` | Qtractor, Ardour, Carla, REAPER | `~/.lv2` |
 | `PNORDE - Dream Sequencer` | without a DAW | anywhere, `~/.local/bin` for example |
 
-Do you have the choice? Take the **VST3** first. It tells PNORDE the exact beat of the song. An LV2 made with JUCE does not get it, so PNORDE works it out
+**Why the VST3?** It tells PNORDE the exact beat of the song. An LV2 made with JUCE does not get it, so PNORDE works it out
 from the time and the tempo. After a change of tempo it needs until the next bar to be exact.
 
 ## Where the notes go
@@ -29,8 +29,9 @@ from the time and the tempo. After a change of tempo it needs until the next bar
 [Setup for your DAW](https://github.com/alteredwavestudios/PNORDE/blob/main/docs/MIDI_SETUP.md). In Ardour, Qtractor and Carla: connect the MIDI output of
 PNORDE with the MIDI input of your synth.
 
-**The program:** start a synth first (for example Qsynth, or ZynAddSubFX), then choose it as **MIDI OUT**. "Midi Through" is a cable
-that is already there: PNORDE sends into it, and your DAW listens to it. In **SETUP** choose ALSA or JACK. With PipeWire both work.
+**The program** runs beside your DAW, so it needs a bridge to play a synth in there. "Midi Through" is such a virtual cable, and it is already there: choose it as
+**MIDI OUT** in PNORDE (bottom left), and as the MIDI input in your DAW. Without a DAW: start a synth first (for example Qsynth, or ZynAddSubFX), then choose it as
+**MIDI OUT**. In **SETUP** choose ALSA or JACK. With PipeWire both work.
 
 ## Good to know
 

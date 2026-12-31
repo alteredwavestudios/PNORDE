@@ -24,8 +24,8 @@ if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -For
 
 # What READ ME.txt says about each part.
 $where = @{
-    VST3    = "  PNORDE - Dream Sequencer.vst3   the plug-in      to  C:\Program Files\Common Files\VST3`r`n                                  (it is a folder: copy the whole folder)"
-    Program = "  PNORDE - Dream Sequencer.exe    without a DAW    anywhere, then double-click it"
+    VST3    = "  PNORDE - Dream Sequencer.vst3   the plug-in      to  C:\Program Files\Common Files\VST3`r`n                                  (it is a folder: copy the whole folder)`r`n                                  Take this one if your DAW can use it: notes and knobs go straight to your synth."
+    Program = "  PNORDE - Dream Sequencer.exe    without a DAW    anywhere, then double-click it`r`n                                  To play a synth in a DAW it needs a virtual MIDI cable, for example loopMIDI."
     LV2     = "  PNORDE - Dream Sequencer.lv2    for Ardour, Carla and others without VST3`r`n                                                   to  C:\Program Files\Common Files\LV2`r`n                                  (it is a folder: copy the whole folder)"
 }
 $packs = [ordered]@{

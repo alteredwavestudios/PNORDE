@@ -9,6 +9,7 @@
 //   e  a DAW that does not tell the beat (LV2): PNORDE works it out (PnordeBeatFinder.h)
 //   f  whatever knob the DAW turns, the song remembers it
 //   g  a DAW opens a song on a thread of its own (Linux) while a program is being switched: all four programs arrive
+//   h  an AU in Ableton Live says how the notes get out (once), and nobody else is asked
 // HOW TO USE IT
 //   Build-And-Test.ps1 runs it.  --pictures <folder> saves pictures of the windows.
 // The finished .exe itself is checked by Build-And-Test.ps1 (--self-test, PnordeStandaloneApp.cpp).
@@ -194,13 +195,27 @@ static void aSongComesOnItsOwnThread()
     }
 }
 
+// h: Ableton Live takes no MIDI from an AU. PNORDE says so once, and what to do.
+static void anAuInLive(const juce::File& pictures)
+{
+    using Type = juce::AudioProcessor; PolyrhythmMIDIEditor::liveForTests = true;
+    for (auto type : { Type::wrapperType_VST3, Type::wrapperType_LV2, Type::wrapperType_Standalone }) { auto p = make(type); auto e = windowOf(*p); CHECK(!e->dawTakesNoMidi() && !e->noticeOpen(), "only the AU"); }
+    PolyrhythmMIDIEditor::liveForTests = false; { auto p = make(Type::wrapperType_AudioUnit); auto e = windowOf(*p); CHECK(!e->dawTakesNoMidi() && !e->noticeOpen(), "an AU in another DAW"); }
+    PolyrhythmMIDIEditor::liveForTests = true;
+    { auto p = make(Type::wrapperType_AudioUnit); auto e = windowOf(*p); pump(20); CHECK(e->noticeOpen() && e->midiOutputSelect.getTooltip().contains("VST3"), "it says so");
+      auto* card = dynamic_cast<PnordeNotice*>(e->notice.get()); CHECK(card != nullptr && !card->mustChoose(), "and you can close it"); if (pictures != juce::File()) picture(*e, pictures.getChildFile("au-in-live.png"));
+      if (card != nullptr) card->finish(); pump(300); CHECK(!e->noticeOpen(), "closed"); }
+    { auto p = make(Type::wrapperType_AudioUnit); auto e = windowOf(*p); CHECK(e->dawTakesNoMidi() && !e->noticeOpen(), "only once"); }
+    PolyrhythmMIDIEditor::liveForTests = false;
+}
+
 int main(int count, char** words)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::TemporaryFile settings(".settings"); PolyrhythmMIDIEditor::settingsFileForTests = settings.getFile();
     const auto rescued = juce::File::createTempFile("rescued"); PnordeSongRescue::folderForTests = rescued;
     juce::File pictures; for (int i = 1; i + 1 < count; ++i) if (juce::String(words[i]) == "--pictures") pictures = juce::File(juce::String(words[i + 1]));
-    itPlaysAlone(); itsWindow(pictures); thePorts(); about(pictures); theBeatIsFound(); everyKnobIsSaved(); aSongComesOnItsOwnThread();
+    itPlaysAlone(); itsWindow(pictures); thePorts(); about(pictures); theBeatIsFound(); everyKnobIsSaved(); aSongComesOnItsOwnThread(); anAuInLive(pictures);
     rescued.deleteRecursively();
     if (failures == 0) std::cout << "PASS: v1.0.0 beta, the program and the About window\n"; else std::cout << failures << " FAILURES\n";
     return failures == 0 ? 0 : 1;

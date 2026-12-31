@@ -155,6 +155,16 @@ target_sources(PnordeDreamSequencer
         Source/PnordeUnsaved.h
         Source/PnordeHandedness.h
         Source/PnordeAccess.h
+        Source/PnordeGraphics.h
+        Source/PnordeLayers.h
+        Source/PnordeOnePass.h
+        Source/PnordeTile.h
+        Source/PnordePoints.h
+        Source/PnordeQuickPainter.h
+        Source/PnordeLetters.h
+        Source/PnordeHelpers.h
+        Source/PnordeToaster.h
+        Source/PnordeCrt.h
         Source/PnordeInterfaceSize.h
         Source/PnordeStarterSongs.h
         Source/PnordeStarterSongs.inl
@@ -257,6 +267,10 @@ target_sources(PnordeDreamSequencer
         Source/PnordeComposerLearn.inl
 )
 
+if(APPLE)
+    target_sources(PnordeDreamSequencer PRIVATE Source/PnordeTile.cpp)      # the only file with Apple's own headers
+endif()
+
 # Prevent corrupted Unicode titles/tooltips on Windows when VS defaults to an
 # older code page. This changes only parsing of source string literals.
 if(MSVC)
@@ -284,6 +298,9 @@ target_compile_definitions(PnordeDreamSequencer
         JUCE_USE_CURL=0
         JUCE_USE_WIN_WEBVIEW2=0
         JUCE_VST3_CAN_REPLACE_VST2=0
+        # Mac: JUCE shows the window through Metal and draws only what has changed (without it, everything between two small
+        # lights is drawn again).
+        $<$<PLATFORM_ID:Darwin>:JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1>
         $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>      # the program can use JACK beside ALSA
 )
 
@@ -545,6 +562,20 @@ if(PNORDE_BUILD_PROGRAM_STATE_TESTS)
     if(MSVC)
         target_link_options(PnordeV2530PracticeTests PRIVATE /STACK:8388608)
         target_compile_options(PnordeV2530PracticeTests PRIVATE /utf-8)      # the same letters as in the plug-in
+    endif()
+    # v1.0.0: GRAPHICS QUALITY from HIGH to TOASTER, AUTO on pretend computers, the CRT SCREEN.
+    juce_add_console_app(PnordeBeta2GraphicsTests PRODUCT_NAME "PnordeBeta2GraphicsTests")
+    juce_generate_juce_header(PnordeBeta2GraphicsTests)
+    target_sources(PnordeBeta2GraphicsTests PRIVATE tests/test_beta2_graphics.cpp)
+    target_link_libraries(PnordeBeta2GraphicsTests PRIVATE
+        PnordeDreamSequencer
+        juce::juce_audio_utils
+        juce::juce_audio_processors
+        juce::juce_gui_extra
+        juce::juce_recommended_config_flags)
+    if(MSVC)
+        target_link_options(PnordeBeta2GraphicsTests PRIVATE /STACK:8388608)
+        target_compile_options(PnordeBeta2GraphicsTests PRIVATE /utf-8)      # the same letters as in the plug-in
     endif()
     # v1.0.0 beta: PNORDE without a DAW, the About window with credit and licence.
     juce_add_console_app(PnordeBeta1ProgramTests PRODUCT_NAME "PnordeBeta1ProgramTests")
@@ -1342,6 +1373,34 @@ if(PNORDE_BUILD_V0802_HPPD_TESTS)
         target_compile_options(PnordeV0802HppdTests PRIVATE /utf-8 /W4)
     else()
         target_compile_options(PnordeV0802HppdTests PRIVATE -Wall -Wextra)
+    endif()
+endif()
+
+# v1.0.0 developer tool: how fast is PNORDE drawn on this computer? No test, it only measures (tests/speed_drawing.cpp).
+# A Mac builds it twice. The second one draws the way JUCE does it by itself, to compare.
+option(PNORDE_BUILD_SPEED_TEST "Build the program that measures how fast PNORDE is drawn" OFF)
+if(PNORDE_BUILD_SPEED_TEST)
+    set(pnorde_speed PnordeSpeed)
+    if(APPLE)
+        list(APPEND pnorde_speed PnordeSpeedOldMac)
+    endif()
+    foreach(one IN LISTS pnorde_speed)
+        juce_add_console_app(${one} PRODUCT_NAME "${one}")
+        juce_generate_juce_header(${one})
+        target_sources(${one} PRIVATE tests/speed_drawing.cpp)
+        target_link_libraries(${one} PRIVATE
+            PnordeDreamSequencer
+            juce::juce_audio_utils
+            juce::juce_audio_processors
+            juce::juce_gui_extra
+            juce::juce_recommended_config_flags)
+        if(MSVC)
+            target_link_options(${one} PRIVATE /STACK:8388608)
+            target_compile_options(${one} PRIVATE /utf-8)
+        endif()
+    endforeach()
+    if(APPLE)
+        target_compile_options(PnordeSpeedOldMac PRIVATE "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/tests/old_mac_drawing.h\"")
     endif()
 endif()
 

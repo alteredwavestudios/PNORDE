@@ -140,7 +140,12 @@ They share values only through `std::atomic`. If a file says "never used from th
 | Colour themes | `themes[]` at the top of `PluginEditor.cpp`; the button in the footer: `themeSelect`; the theme of a new PNORDE: `defaultTheme` in the preferences |
 | Everything that glides, slides or fades | how long and along which curve: `PnordeMotion.h`; who moves when: `PnordeMovement.inl` |
 | ... the four corner brackets under the mouse | `PnordeCursor` in `PnordeMotion.h`; what they go around: `thingUnderMouse()` in `PnordeMovement.inl`, `spotUnder()` in the windows |
-| The page kept as pictures while music plays or a window glides | `PnordeLayers.h`; what belongs to which layer: `paintLayer()` in `PnordeMovement.inl` |
+| The page kept as pictures while music plays or a window glides (on a Mac and on Linux always) | `PnordeLayers.h`; what belongs to which layer: `paintLayer()` in `PnordeMovement.inl`; when: `layersHelp()` there |
+| ... on a Mac and on Linux, where the processor has to paint | how the pictures are put together: `PnordeOnePass.h`; how cells, frames, plates and the background are painted: `PnordeQuickPainter.h`; the letters: `PnordeLetters.h`; the threads that help: `PnordeHelpers.h`; how a finished piece gets to the screen of a Mac: `PnordeTile.h` |
+| Graphics quality: AUTO, HIGH, NORMAL, LOW, TOASTER | what each of them does, and how AUTO decides: `PnordeGraphics.h`; the menu, and where AUTO is asked: `setGraphics()`, `readGraphics()` and `animationTick()` in `PluginEditor.cpp` |
+| ... the old colours, dots and pixels of TOASTER | `PnordeToaster.h`; which colours: `oldColour()` in `PnordeGraphics.h` |
+| CRT screen: lines, colour dots, dark edges, glow | `PnordeCrt.h` (strengths at the top); switched by `setCrt()` in `PluginEditor.cpp` |
+| The note "In Ableton Live, use the VST3" for the AU | `tellAboutBridge()` in `PluginEditor.cpp` |
 | Buttons, menus, sliders: their look | `PnordeThemeLookAndFeel` near the end of `PluginEditor.cpp`, `PnordeStyle.h` |
 | The `?` page | `PnordeHelpPanel.inl` |
 
@@ -422,7 +427,15 @@ A **rope** ties a voice of one chord to a voice of the next. When both notes dif
 | `PnordeSharedKeys.h` | when does a key go up that two players hold? |
 | `PnordeWildRolls.h` | extremely fast rolls that change from cell to cell |
 | `PnordeLayers.h` | keeps the page as pictures, so that only what changed is drawn again |
+| `PnordeOnePass.h` | Mac and Linux: puts these pictures together in one go, with HPPD and the glows |
+| `PnordeQuickPainter.h`, `PnordeLetters.h` | Mac and Linux: paint cells, frames, plates, the background and letters many times as fast as JUCE |
+| `PnordePoints.h` | Mac and Linux: the arithmetic for a row of points of a picture |
+| `PnordeTile.h`, `.cpp` | a finished piece of the page. A Mac shows it without copying it first (the `.cpp` is for Macs only) |
+| `PnordeHelpers.h` | Mac and Linux: a few threads that share this work |
 | `PnordePictures.h` | halos and soft shades, made once and remembered: much faster than a new gradient every time |
+| `PnordeGraphics.h` | how much is drawn: the quality modes, and AUTO, which measures and decides |
+| `PnordeToaster.h` | TOASTER: turns a finished picture into one of 1990 |
+| `PnordeCrt.h` | the CRT screen in front of everything |
 
 ## Tests and tools
 
@@ -446,9 +459,11 @@ A **rope** ties a voice of one chord to a voice of the next. When both notes dif
 - `PnordeV2200RatchetTests`: how steps are split, what is played and saved, and that YOUR LINE and DRAG do the same (`--only a` ... `--only e`). `PnordeV2200ScreenTests`: shapes, new styles, how the RATCHET lane looks (`--only a` ... `--only d`, `--pictures <folder>`).
 - `PnordeV2300ColourTests`: rolls with settings of their own, the BEGINNING marker, chord colours, names, LEARN, the window of a RATCHET step, FOLLOW, FIT TO GENRE, FCK MY SH*T UP (`--only a` ... `--only n`, `--pictures <folder>`).
 - Two versions can be compared: `PnordeV1100WindowTests --rhythms <file>` (what RHYTHM writes), `--make <folder> 400` with the older one, then `--hear <folder> <file>` with both (old NOTE REPEAT lanes), and `PnordeV2100LineTests --songs <file> 300` (COMPOSITION). The files must be equal.
-- `PnordeV2400SmoothTests`: the theme button, LEARN, hidden HPPD, movement, and the page in layers compared with the page drawn directly, point by point (`--only a` ... `--only h`, `--pictures <folder>`). It turns the clock of the movement by hand: `PnordeMotion::testClock()`.
+- `PnordeV2400SmoothTests`: the theme button, LEARN, hidden HPPD, movement, and the page in layers compared with the page drawn directly, point by point (`--only a` ... `--only h`, `--pictures <folder>`; `--processor yes`: everything as a Mac and Linux paint it). It turns the clock of the movement by hand: `PnordeMotion::testClock()`.
+- `PnordeBeta2GraphicsTests`: AUTO on pretend computers (fast, slow, onboard graphics that show pictures too late), the old colours, every quality mode and the CRT screen in the window (`--only a` ... `--only e`). And what a Mac and Linux do: the page put together in one go must look as JUCE makes it (`f`), every quick shape, letter and background, too, also hundreds of random ones on top of each other (`g`), and the helper threads must not forget anything (`h`). `--pictures <folder>`.
+- `PnordeSpeed` measures how many pictures a second the window really shows, and what each costs. It opens a visible window, so it is not one of the tests: `bash scripts/build-mac.sh --speed`, or `build-linux.sh --speed`. It compares PNORDE's own way of drawing with JUCE's. On a Mac there are two ways to bring pictures to the screen, and `PnordeSpeedOldMac` is the same program with the other one.
 - `PnordeV2410WildTests`: the cog in the cell, ratchet cells above the darkness, the question and the wild rolls, chords under a bass line, and random songs in which players share keys (`--only a` ... `--only h`, `--pictures <folder>`).
-- `PnordeV2500EvolveTests`: every Nth time, early and late, mutes, MUTATE, KEYS, numerals, strums by time signature, SHOW ME AROUND, and 120 random songs whose clips must hold exactly what is heard. Group `r` is the safety test for every Nth time (every step of every lane sits out), group `h` changes everything in one thread while the music plays in another. `--only a` ... `--only z` runs one group (the list is at the end of the file), `--pictures <folder>`.
+- `PnordeV2500EvolveTests`: every Nth time, early and late, mutes, MUTATE, KEYS, numerals, strums by time signature, SHOW ME AROUND, and 120 random songs whose clips must hold exactly what is heard. Group `r` is the safety test for every Nth time (every step of every lane sits out), group `h` changes everything in one thread while the music plays in another. `--only a` ... `--only z` runs one group (the list is at the end of the file), `--pictures <folder>`. `--processor yes` paints as a Mac and Linux do; there the page is tried twice, painted by JUCE and by PNORDE itself.
 - `PnordeV2530PracticeTests`: the tab PRACTICE: every note you hear is in the picture (`--only a` ... `--only e`, `--pictures <folder>`).
 - `PnordeV2530StressTests`: the audit. `--only a`: a wild DAW, `b`: new audio settings in the middle of a song, `c`: four PNORDEs with threads, `d`: every bug the audit found. `--seeds 20`: 20 times as many songs, `--song <n>`: one of them, with everything that happened after a note that hangs.
 - `PnordeBeta1ProgramTests`: the program without a DAW. `PnordeBeta1Lv2Tests`: the LV2 plays exactly the same messages as the VST3, and saves and opens songs.

@@ -138,17 +138,30 @@ static ThemeDefinition adapted(ThemeDefinition t)
     }
     return t;
 }
+// v1.0.0, TOASTER: the same theme in colours an old screen has, so plain areas stay plain.
+static ThemeDefinition rounded(ThemeDefinition t)
+{
+    if (PnordeGraphics::retro())
+        for (auto part : { &ThemeDefinition::paper, &ThemeDefinition::cream, &ThemeDefinition::middle, &ThemeDefinition::ink, &ThemeDefinition::coral, &ThemeDefinition::blue,
+                           &ThemeDefinition::sage, &ThemeDefinition::lavender, &ThemeDefinition::amber, &ThemeDefinition::teal, &ThemeDefinition::pink, &ThemeDefinition::cyan })
+            t.*part = PnordeGraphics::oldColour(t.*part);
+    return t;
+}
 // The themes as they are shown. They change in place, so a window that holds one of them sees its new colours.
 struct ThemeShelf
 {
-    const ThemeDefinition& operator[](int i) const
-    {
-        static ThemeDefinition shown[themeCount]; static int made = 0;
-        if (made != PnordeAccess::revision())
-        { made = PnordeAccess::revision(); for (int k = 0; k < themeCount; ++k) shown[k] = adapted(themeTable[k]); }
-        return shown[i];
-    }
+    const ThemeDefinition& operator[](int i) const { return both(0)[i]; }
+    // Before TOASTER has rounded it. The lanes look for their hues here, so every mode gives them the same ones.
+    const ThemeDefinition& exact(int i) const { return both(1)[i]; }
     int indexOf(const ThemeDefinition& t) const { const auto* first = &(*this)[0]; return &t >= first && &t < first + themeCount ? static_cast<int>(&t - first) : -1; }
+private:
+    static const ThemeDefinition* both(int which)
+    {
+        static ThemeDefinition shown[2][themeCount]; static int made = 0;
+        if (made != PnordeAccess::revision())
+        { made = PnordeAccess::revision(); for (int k = 0; k < themeCount; ++k) { shown[1][k] = adapted(themeTable[k]); shown[0][k] = rounded(shown[1][k]); } }
+        return shown[which];
+    }
 };
 const ThemeShelf themes {};
 // The small credit line in the footer: a label and a name in two fonts.
@@ -163,7 +176,7 @@ struct PnordeCreditLockup
 // Changing a colour here updates its cell, label, clock dial, animation,
 // hover outline and secondary control together across every PNORDE theme.
 static std::array<juce::Colour, 21> pnordeNormalLaneColours(
-    const ThemeDefinition& t) noexcept
+    const ThemeDefinition& theme) noexcept
 {
     // v0.9.1: every lane gets its OWN colour. SEQ, PITCH, VELOCITY, OCTAVE,
     // SLIDE and AFTERTOUCH keep the theme's own pigments; GATE LENGTH, the
@@ -174,7 +187,8 @@ static std::array<juce::Colour, 21> pnordeNormalLaneColours(
     static std::array<std::array<juce::Colour, 21>, 64> cache {};
     static std::array<bool, 64> ready {};
     static int madeFor = 0;                                              // v0.23.1: ACCESSIBILITY can change the themes
-    const int index = themes.indexOf(t);
+    const int index = themes.indexOf(theme);
+    const auto& t = index >= 0 ? themes.exact(index) : theme;
     const auto slot = static_cast<size_t>(juce::jlimit(0, 63, index));
     if (madeFor != PnordeAccess::revision()) { madeFor = PnordeAccess::revision(); ready.fill(false); }
     if (index >= 0 && ready[slot]) return cache[slot];
@@ -184,7 +198,7 @@ static std::array<juce::Colour, 21> pnordeNormalLaneColours(
     if (PnordeAccess::now().safeColours)
     {   // v0.23.1: only the eight safe colours. The second and third round are paler, so no two neighbours look alike.
         for (size_t i = 0; i < out.size(); ++i)
-            out[i] = pigments[i % 8].interpolatedWith(t.ink, 0.10f * static_cast<float>(i / 8));
+            out[i] = PnordeGraphics::shown(pigments[i % 8].interpolatedWith(t.ink, 0.10f * static_cast<float>(i / 8)));
         if (index >= 0) { cache[slot] = out; ready[slot] = true; }
         return out;
     }
@@ -229,6 +243,7 @@ static std::array<juce::Colour, 21> pnordeNormalLaneColours(
         }
         take(lane, juce::Colour::fromHSV(bestHue, sat, bri, 1.0f));
     }
+    for (auto& c : out) c = PnordeGraphics::shown(c);
     if (index >= 0) { cache[slot] = out; ready[slot] = true; }
     return out;
 }
@@ -4167,6 +4182,7 @@ PolyrhythmMIDIEditor::PolyrhythmMIDIEditor(PolyrhythmMIDIProcessor& p)
     PnordeChordColour::on() = presetPreferences == nullptr || presetPreferences->getBoolValue("chordColours", true);      // v0.23.0
     PnordeNumerals::on() = presetPreferences != nullptr && presetPreferences->getBoolValue("romanNumerals", false);       // v0.25.0
     readAccess();                      // v0.23.1
+    readGraphics();                    // v1.0.0
     // The project/preset wins when it supplies its own viewport size.
     visibleSteps = processor.getVisibleColumns() == 0 ? 16 : processor.getVisibleColumns();
     loadShortcutPreferences();
@@ -4842,7 +4858,9 @@ PolyrhythmMIDIEditor::PolyrhythmMIDIEditor(PolyrhythmMIDIProcessor& p)
     startTimerHz(animationTimerHz); // Fast effects opt-in; MIDI timing unaffected.
     themeLookAndFeel.motion = &motion;                                               // v0.24.0
     screen = std::make_unique<juce::VBlankAttachment>(this, [this](double) { beatOfScreen(); });
+    useLayers(layersHelp(PnordeMotion::clock()));                                    // v1.0.0: where they always help, already with the first picture
     tellNews();                     // v0.13.1: a song that could not be read says so at once
+    tellAboutBridge();              // v1.0.0
     songsSeen = processor.songsLoaded();
     noteSong();                     // v0.19.0: from here on a change is a change
 }
@@ -5524,6 +5542,9 @@ static bool pnordeTouches(const juce::Graphics& g, juce::Rectangle<float> area)
 {
     return g.clipRegionIntersects(area.getSmallestIntegerContainer());
 }
+// Where the lanes are, between header and footer. No light leaves it.
+juce::Rectangle<int> PolyrhythmMIDIEditor::workArea() const
+{ return { 0, juce::roundToInt(getHeight() * 0.110f), getWidth(), juce::roundToInt(getHeight() * 0.808f) }; }
 // How far a lit cell's glow can reach from the cell's centre.
 float PolyrhythmMIDIEditor::glowReach(float cellWidth, bool auxiliary) const
 {
@@ -5560,10 +5581,12 @@ void PolyrhythmMIDIEditor::repaintLayers(juce::Rectangle<int> area, int which)
 // Draw one cell again, with its light. Its light reaches further than the cell, so the lanes need less of it than the lights.
 void PolyrhythmMIDIEditor::repaintColumn(juce::Rectangle<float> box, float laneTop, float reach, int which)
 {
-    if (layers != nullptr && which != PnordeLayers::all && reach > 0.0f && (which & PnordeLayers::one(PnordeLayers::front)) != 0)
+    if (layers != nullptr && which != PnordeLayers::all && reach > 0.0f && (layers->glowsApart() || (which & PnordeLayers::one(PnordeLayers::front)) != 0))
     {
-        repaintColumn(box, laneTop, 0.0f, which & ~PnordeLayers::one(PnordeLayers::light));
-        which &= ~PnordeLayers::one(PnordeLayers::front);
+        // Where glows are laid in later (PnordeOnePass.h), the lights do not need it either: it is only shown again.
+        const int small = layers->glowsApart() ? which : which & ~PnordeLayers::one(PnordeLayers::light);
+        repaintColumn(box, laneTop, 0.0f, small);
+        which &= ~small;
     }
     const float h = static_cast<float>(getHeight());
     auto area = columnArea(box, laneTop);
@@ -5726,7 +5749,7 @@ void PolyrhythmMIDIEditor::paintGround(juce::Graphics& g)
 // One cached Vibes effect, over the ENTIRE window behind native controls. The picture itself is made in animationTick().
 void PolyrhythmMIDIEditor::paintHppdBehind(juce::Graphics& g)
 {
-    if (!processor.getPsychedelicEnabled() || processor.getPsychedelicIntensity() <= 0) return;
+    if (!processor.getPsychedelicEnabled() || processor.getPsychedelicIntensity() <= 0 || PnordeGraphics::retro()) return;
     juce::Graphics::ScopedSaveState vibesState(g);
     vibes.paintBackground(g, getLocalBounds(), processor.getPsychedelicIntensity());
 }
@@ -6887,32 +6910,213 @@ void PolyrhythmMIDIEditor::paintOverLanes(juce::Graphics& g)
     if (paintPart == everything) { paintLights(g); paintHppdOver(g); }
     paintNames(g);
 }
-// The rest of what is drawn now stays out of every open window.
-void PolyrhythmMIDIEditor::keepWindowsClear(juce::Graphics& g) const
+// Every window and card that is open in front of the lanes.
+juce::RectangleList<int> PolyrhythmMIDIEditor::windowsInFront() const
 {
+    juce::RectangleList<int> list;
     // Editor-owned popup is drawn above the grid, with no transparent bleed.
     // v0.7.8: exclude only the PANEL. Excluding the full-window overlay
     // switched DARKNESS off behind every popup.
     if (popupOverlay != nullptr && popupOverlay->isVisible() && !windowGliding())
-        g.excludeClipRegion(popupOverlay->getPanelBounds().expanded(2));
-    if (askBox.open() && askBox.getParentComponent() == this) g.excludeClipRegion(askBox.box().expanded(1));       // v0.23.0
-    if (ratchetCell != nullptr) g.excludeClipRegion(ratchetCellBox().expanded(3));
+        list.add(popupOverlay->getPanelBounds().expanded(2));
+    if (askBox.open() && askBox.getParentComponent() == this) list.add(askBox.box().expanded(1));       // v0.23.0
+    if (ratchetCell != nullptr) list.add(ratchetCellBox().expanded(3));
     // v0.13.0: nor over the big chord picture, which may reach past its window.
     for (auto* child : getChildren())
-        if (child->isVisible() && dynamic_cast<PnordeChordZoom*>(child) != nullptr) g.excludeClipRegion(child->getBounds().withTrimmedRight(6).withTrimmedBottom(7));
-    if (chordStrip != nullptr && chordStrip->isVisible()) g.excludeClipRegion(chordStrip->getBounds());      // v0.14.0
+        if (child->isVisible() && dynamic_cast<PnordeChordZoom*>(child) != nullptr) list.add(child->getBounds().withTrimmedRight(6).withTrimmedBottom(7));
+    if (chordStrip != nullptr && chordStrip->isVisible()) list.add(chordStrip->getBounds());      // v0.14.0
     // Parent paintOverChildren is composited after its children. Never repaint
     // over the CallOutBox, including its border, even if it overlaps lanes.
     if (settingsCallout != nullptr)
-        g.excludeClipRegion(settingsCallout->getBounds());
+        list.add(settingsCallout->getBounds());
     if (infoCallout != nullptr)
-        g.excludeClipRegion(infoCallout->getBounds());
+        list.add(infoCallout->getBounds());
     if (directionCallout != nullptr)
-        g.excludeClipRegion(directionCallout->getBounds());
+        list.add(directionCallout->getBounds());
     // TooltipWindow is an owned child in some hosts: protect its full opaque
     // rectangle from any subsequent foreground dimmer/HPPD pass.
     if (tooltipWindow.isShowing())
-        g.excludeClipRegion(tooltipWindow.getBounds());
+        list.add(tooltipWindow.getBounds());
+    return list;
+}
+// The rest of what is drawn now stays out of all of them.
+void PolyrhythmMIDIEditor::keepWindowsClear(juce::Graphics& g) const
+{
+    for (const auto& window : windowsInFront()) g.excludeClipRegion(window);
+}
+// DARKNESS over the lanes, and what shines through it all the time: the dials and the page buttons.
+void PolyrhythmMIDIEditor::paintDimmer(juce::Graphics& g)
+{
+    const float darkness = processor.getDarknessPercent() / 100.0f;
+    if (!processor.getExperimentalLightsEnabled() || darkness <= 0.001f) return;
+    const auto& palette = themes[themeIndex];
+    const auto colours = pnordeNormalLaneColours(palette);
+    const int w = getWidth(), h = getHeight();
+    juce::Graphics::ScopedSaveState laneClip(g);
+    g.reduceClipRegion(0, juce::roundToInt(h * 0.110f), w,
+                       juce::roundToInt(h * 0.808f));
+    // v0.5.6.1: Restore the full-width v0.5.5 work-area dimmer.
+    // v0.5.6 restricted it to the step grid; light-theme side panels
+    // therefore stayed glaringly bright when DARKNESS was enabled.
+    // Keep only the four kinds of interactive lane dropdowns and Macro
+    // text editors clear. Exclusions apply ONLY to this darkness pass,
+    // never to the step-light pass that follows.
+    {
+        juce::Graphics::ScopedSaveState dimmerClip(g);
+        const int contentToEditorY = juce::roundToInt(h * 0.110f - scrollY);
+        const auto protectControl = [&g, contentToEditorY](const juce::Component& control)
+        {
+            if (!control.isVisible()) return;
+            auto bounds = control.getBounds();
+            bounds.translate(0, contentToEditorY);
+            if (!bounds.isEmpty()) g.excludeClipRegion(bounds);
+        };
+        for (int row = 0; row < lanes; ++row)
+        {
+            if (!rowVisible(row) || rowOutsideClip(g, row)) continue;
+            const float top = rowTop(row);
+            if (top > h * 0.918f || top + h * 0.105f < h * 0.110f)
+                continue;
+            // Only editable optional-lane labels punch through the darkness layer.
+            if (renamingRow == row)
+                protectControl(laneNameEditors[row]);
+            // Do not cut a rectangular hole in the darkness for a round dial.
+            // The circles/rings are rendered over the dark mask below.
+            if (row >= 7)
+            {
+                const int slot = row - 7;
+                protectControl(laneTypeSelect[slot]);
+                protectControl(ccSelect[slot]);
+                protectControl(learnCC[slot]);
+                if (isMutate(row)) for (auto* c : std::initializer_list<const juce::Component*> { &mutateWhich, &mutateLockButton, &mutateReroll, &mutateBack }) protectControl(*c);
+                // Preserve native Macro editing/caret visibility. The
+                // editor's text must not be drawn a second time.
+                protectControl(ccLabelEditors[slot]);
+                if (deleteCC[slot].isMouseOver()) protectControl(deleteCC[slot]);
+            }
+        }
+        if (deleteChord.isVisible() && deleteChord.isMouseOver()) protectControl(deleteChord);
+        g.setColour(juce::Colours::black.withAlpha(darkness));
+        g.fillRect(0, juce::roundToInt(h * 0.110f), w,
+                   juce::roundToInt(h * 0.808f));
+    }
+    // Overlay only the two small luminous dial faces after darkness.
+    // No excluded rectangular regions, no animated control bloom.
+    for (int row = 0; row < lanes; ++row)
+    {
+        if (!rowVisible(row) || rowOutsideClip(g, row)) continue;
+        const float top = rowTop(row);
+        if (top > h * 0.918f || top + h * 0.105f < h * 0.110f) continue;
+        const int translateY = juce::roundToInt(h * 0.110f - scrollY);
+        const auto a = clockDials[row].getBounds();
+        const auto b = timingDials[row].getBounds();
+        if (g.clipRegionIntersects(a.translated(0, translateY).expanded(6))) clockDials[row].drawIllumination(g, (float)a.getX(), (float)(a.getY()+translateY));
+        if (g.clipRegionIntersects(b.translated(0, translateY).expanded(6))) timingDials[row].drawIllumination(g, (float)b.getX(), (float)(b.getY()+translateY));
+    }
+    if (processor.getProgramLaneEnabled())
+    {
+        const int translateY = juce::roundToInt(h * 0.110f - scrollY);
+        const auto clock = programClockDial.getBounds();
+        const auto timing = programTimingDial.getBounds();
+        programClockDial.drawIllumination(g, static_cast<float>(clock.getX()),
+            static_cast<float>(clock.getY() + translateY));
+        programTimingDial.drawIllumination(g, static_cast<float>(timing.getX()),
+            static_cast<float>(timing.getY() + translateY));
+    }
+    if (processor.getChordLaneShown())
+    {
+        const int translateY = juce::roundToInt(h * 0.110f - scrollY);
+        const auto clock = chordClockDial.getBounds();
+        const auto timing = chordTimingDial.getBounds();
+        chordClockDial.drawIllumination(g, static_cast<float>(clock.getX()),
+            static_cast<float>(clock.getY() + translateY));
+        chordTimingDial.drawIllumination(g, static_cast<float>(timing.getX()),
+            static_cast<float>(timing.getY() + translateY));
+        if (chordFader.isVisible()) chordFader.drawIllumination(g, static_cast<float>(chordFader.getX()), static_cast<float>(chordFader.getY() + translateY));
+        if (strumClockDial.isVisible())
+        {
+            const auto sClock = strumClockDial.getBounds();
+            const auto sTiming = strumTimingDial.getBounds();
+            strumClockDial.drawIllumination(g, static_cast<float>(sClock.getX()),
+                static_cast<float>(sClock.getY() + translateY));
+            strumTimingDial.drawIllumination(g, static_cast<float>(sTiming.getX()),
+                static_cast<float>(sTiming.getY() + translateY));
+        }
+    }
+    // Page buttons are native children painted BEFORE the dimmer. Restore
+    // crisp, low-cost neon faces AFTER it, without full-screen blur passes.
+    for (int row = 0; row < lanes; ++row)
+    {
+        if (!rowVisible(row) || rowOutsideClip(g, row)) continue;
+        const int translateY = juce::roundToInt(h * 0.110f - scrollY);
+        const auto drawPage = [&](const PnordePageButton& btn, juce::Colour accent)
+        {
+            if (!btn.isVisible()) return;
+            auto b = btn.getBounds().toFloat().translated(0.0f, (float) translateY).reduced(1.2f);
+            if (b.getBottom() < h * 0.110f || b.getY() > h * 0.918f || !pnordeTouches(g, b.expanded(3.0f))) return;
+            const float enabled = btn.isEnabled() ? 1.0f : 0.42f;
+            const float hover = btn.isMouseOver() ? 1.0f : 0.0f;
+            const auto fill = accent.brighter(0.25f + 0.28f * hover)
+                .withAlpha((0.66f + 0.27f * hover) * enabled);
+            const auto shape = PnordeStyle::chamfer(b,
+                juce::jmin(PnordeStyle::controlCut, b.getHeight() * 0.3f));
+            g.setColour(fill);
+            g.fillPath(shape);
+            g.setColour(accent.brighter(0.88f)
+                .withAlpha((0.84f + 0.16f * hover) * enabled));
+            g.strokePath(shape, juce::PathStrokeType(hover > 0.0f ? 1.8f : 1.2f));
+            // v0.7.8: label contrast is measured against the actual
+            // fill (over the theme paper), never guessed.
+            const auto readable = PnordeStyle::readableOn(fill, juce::Colours::white);
+            g.setColour(enabled < 0.5f ? readable.withAlpha(0.45f) : readable);
+            g.setFont(font(juce::jmax(12.0f, b.getHeight() * 0.69f), true));
+            PnordeText::draw(g, btn.getButtonText(), b.toNearestInt(), juce::Justification::centred);
+        };
+        drawPage(prev[row], colours[row]);
+        drawPage(next[row], colours[row]);
+        drawPage(addPage[row], palette.sage);
+        drawPage(removePage[row], palette.coral);
+    }
+}
+// How bright a cell is now: because it plays, because it was changed, because the mouse is over it.
+PolyrhythmMIDIEditor::CellFlash PolyrhythmMIDIEditor::flashOf(int row, int display, int index) const
+{
+    const auto& l = lane[static_cast<size_t>(row)];
+    const bool steps = PnordeGraphics::retro();              // v1.0.0: exactly what animationTick() has asked for
+    return { !processor.isHostPlaying() ? 0.0f : steps && display < 128 ? l.cellLight[display] : l.rangeOpacity[display],
+             steps ? shownActivity(l.interactionFlash[index]) : l.interactionFlash[index],
+             l.hoverStep == display - l.page * visibleSteps ? 0.23f : 0.0f };
+}
+// v1.0.0: all glows lie under all cells. So none of them makes the number beside it pale, and PnordeOnePass.h can lay them in
+// between two layers: then a glow that fades makes nothing be drawn again.
+std::vector<PnordePictures::Glow> PolyrhythmMIDIEditor::glows() const
+{
+    std::vector<PnordePictures::Glow> list;
+    const float strength = processor.getHypnosis() / 100.0f, darkness = processor.getDarknessPercent() / 100.0f;
+    if (!processor.getExperimentalLightsEnabled() || !glowOn() || strength <= 0.01f) return list;
+    const auto colours = pnordeNormalLaneColours(themes[themeIndex]);
+    const float h = static_cast<float>(getHeight());
+    for (int row = 0; row < lanes; ++row)
+    {
+        const float top = rowTop(row);
+        if (!rowVisible(row) || top > h * 0.918f || top + h * 0.105f < h * 0.110f) continue;
+        const auto& l = lane[static_cast<size_t>(row)];
+        for (int i = 0; i < visibleSteps && l.page * visibleSteps + i < l.length; ++i)
+        {
+            const int display = l.page * visibleSteps + i, index = storedStepAt(row, display);
+            const float flash = flashOf(row, display, index).all();
+            if (flash <= 0.04f || (row == 0 && !processor.getStepEnabled(index))) continue;
+            if (const auto glow = PnordeLights::haloOf(cell(row, i), colours[row], flash, darkness, strength); glow.strength > 0.0f) list.push_back(glow);
+        }
+    }
+    return list;
+}
+void PolyrhythmMIDIEditor::paintGlows(juce::Graphics& g)
+{
+    juce::Graphics::ScopedSaveState laneClip(g);
+    g.reduceClipRegion(workArea());
+    const PnordePictures::Shared pictures;
+    for (const auto& glow : glows()) if (pnordeTouches(g, glow.area())) pictures->drawLight(g, glow);
 }
 // Everything on the lanes that moves or glows: the playing step, the values, the arrows.
 void PolyrhythmMIDIEditor::paintLights(juce::Graphics& g)
@@ -6930,140 +7134,14 @@ void PolyrhythmMIDIEditor::paintLights(juce::Graphics& g)
         g.reduceClipRegion(0, juce::roundToInt(h * 0.110f), w,
                            juce::roundToInt(h * 0.808f));
         const float darkness = processor.getDarknessPercent() / 100.0f;
-        if (darkness > 0.001f)
-        {
-            // v0.5.6.1: Restore the full-width v0.5.5 work-area dimmer.
-            // v0.5.6 restricted it to the step grid; light-theme side panels
-            // therefore stayed glaringly bright when DARKNESS was enabled.
-            // Keep only the four kinds of interactive lane dropdowns and Macro
-            // text editors clear. Exclusions apply ONLY to this darkness pass,
-            // never to the step-light pass that follows.
-            {
-                juce::Graphics::ScopedSaveState dimmerClip(g);
-                const int contentToEditorY = juce::roundToInt(h * 0.110f - scrollY);
-                const auto protectControl = [&g, contentToEditorY](const juce::Component& control)
-                {
-                    if (!control.isVisible()) return;
-                    auto bounds = control.getBounds();
-                    bounds.translate(0, contentToEditorY);
-                    if (!bounds.isEmpty()) g.excludeClipRegion(bounds);
-                };
-                for (int row = 0; row < lanes; ++row)
-                {
-                    if (!rowVisible(row) || rowOutsideClip(g, row)) continue;
-                    const float top = rowTop(row);
-                    if (top > h * 0.918f || top + h * 0.105f < h * 0.110f)
-                        continue;
-                    // Only editable optional-lane labels punch through the darkness layer.
-                    if (renamingRow == row)
-                        protectControl(laneNameEditors[row]);
-                    // Do not cut a rectangular hole in the darkness for a round dial.
-                    // The circles/rings are rendered over the dark mask below.
-                    if (row >= 7)
-                    {
-                        const int slot = row - 7;
-                        protectControl(laneTypeSelect[slot]);
-                        protectControl(ccSelect[slot]);
-                        protectControl(learnCC[slot]);
-                        if (isMutate(row)) for (auto* c : std::initializer_list<const juce::Component*> { &mutateWhich, &mutateLockButton, &mutateReroll, &mutateBack }) protectControl(*c);
-                        // Preserve native Macro editing/caret visibility. The
-                        // editor's text must not be drawn a second time.
-                        protectControl(ccLabelEditors[slot]);
-                        if (deleteCC[slot].isMouseOver()) protectControl(deleteCC[slot]);
-                    }
-                }
-                if (deleteChord.isVisible() && deleteChord.isMouseOver()) protectControl(deleteChord);
-                g.setColour(juce::Colours::black.withAlpha(darkness));
-                g.fillRect(0, juce::roundToInt(h * 0.110f), w,
-                           juce::roundToInt(h * 0.808f));
-            }
-            // Overlay only the two small luminous dial faces after darkness.
-            // No excluded rectangular regions, no animated control bloom.
-            for (int row = 0; row < lanes; ++row)
-            {
-                if (!rowVisible(row) || rowOutsideClip(g, row)) continue;
-                const float top = rowTop(row);
-                if (top > h * 0.918f || top + h * 0.105f < h * 0.110f) continue;
-                const int translateY = juce::roundToInt(h * 0.110f - scrollY);
-                const auto a = clockDials[row].getBounds();
-                const auto b = timingDials[row].getBounds();
-                if (g.clipRegionIntersects(a.translated(0, translateY).expanded(6))) clockDials[row].drawIllumination(g, (float)a.getX(), (float)(a.getY()+translateY));
-                if (g.clipRegionIntersects(b.translated(0, translateY).expanded(6))) timingDials[row].drawIllumination(g, (float)b.getX(), (float)(b.getY()+translateY));
-            }
-            if (processor.getProgramLaneEnabled())
-            {
-                const int translateY = juce::roundToInt(h * 0.110f - scrollY);
-                const auto clock = programClockDial.getBounds();
-                const auto timing = programTimingDial.getBounds();
-                programClockDial.drawIllumination(g, static_cast<float>(clock.getX()),
-                    static_cast<float>(clock.getY() + translateY));
-                programTimingDial.drawIllumination(g, static_cast<float>(timing.getX()),
-                    static_cast<float>(timing.getY() + translateY));
-            }
-            if (processor.getChordLaneShown())
-            {
-                const int translateY = juce::roundToInt(h * 0.110f - scrollY);
-                const auto clock = chordClockDial.getBounds();
-                const auto timing = chordTimingDial.getBounds();
-                chordClockDial.drawIllumination(g, static_cast<float>(clock.getX()),
-                    static_cast<float>(clock.getY() + translateY));
-                chordTimingDial.drawIllumination(g, static_cast<float>(timing.getX()),
-                    static_cast<float>(timing.getY() + translateY));
-                if (chordFader.isVisible()) chordFader.drawIllumination(g, static_cast<float>(chordFader.getX()), static_cast<float>(chordFader.getY() + translateY));
-                if (strumClockDial.isVisible())
-                {
-                    const auto sClock = strumClockDial.getBounds();
-                    const auto sTiming = strumTimingDial.getBounds();
-                    strumClockDial.drawIllumination(g, static_cast<float>(sClock.getX()),
-                        static_cast<float>(sClock.getY() + translateY));
-                    strumTimingDial.drawIllumination(g, static_cast<float>(sTiming.getX()),
-                        static_cast<float>(sTiming.getY() + translateY));
-                }
-            }
-            // Page buttons are native children painted BEFORE the dimmer. Restore
-            // crisp, low-cost neon faces AFTER it, without full-screen blur passes.
-            for (int row = 0; row < lanes; ++row)
-            {
-                if (!rowVisible(row) || rowOutsideClip(g, row)) continue;
-                const int translateY = juce::roundToInt(h * 0.110f - scrollY);
-                const auto drawPage = [&](const PnordePageButton& btn, juce::Colour accent)
-                {
-                    if (!btn.isVisible()) return;
-                    auto b = btn.getBounds().toFloat().translated(0.0f, (float) translateY).reduced(1.2f);
-                    if (b.getBottom() < h * 0.110f || b.getY() > h * 0.918f || !pnordeTouches(g, b.expanded(3.0f))) return;
-                    const float enabled = btn.isEnabled() ? 1.0f : 0.42f;
-                    const float hover = btn.isMouseOver() ? 1.0f : 0.0f;
-                    const auto fill = accent.brighter(0.25f + 0.28f * hover)
-                        .withAlpha((0.66f + 0.27f * hover) * enabled);
-                    const auto shape = PnordeStyle::chamfer(b,
-                        juce::jmin(PnordeStyle::controlCut, b.getHeight() * 0.3f));
-                    g.setColour(fill);
-                    g.fillPath(shape);
-                    g.setColour(accent.brighter(0.88f)
-                        .withAlpha((0.84f + 0.16f * hover) * enabled));
-                    g.strokePath(shape, juce::PathStrokeType(hover > 0.0f ? 1.8f : 1.2f));
-                    // v0.7.8: label contrast is measured against the actual
-                    // fill (over the theme paper), never guessed.
-                    const auto readable = PnordeStyle::readableOn(fill, juce::Colours::white);
-                    g.setColour(enabled < 0.5f ? readable.withAlpha(0.45f) : readable);
-                    g.setFont(font(juce::jmax(12.0f, b.getHeight() * 0.69f), true));
-                    PnordeText::draw(g, btn.getButtonText(), b.toNearestInt(), juce::Justification::centred);
-                };
-                drawPage(prev[row], colours[row]);
-                drawPage(next[row], colours[row]);
-                drawPage(addPage[row], palette.sage);
-                drawPage(removePage[row], palette.coral);
-            }
-        }
+        if (layers == nullptr || !layers->glowsApart()) { paintDimmer(g); paintGlows(g); }      // otherwise paintLayer() and PnordeOnePass.h do it
         const bool playingLights = animationsOn() && processor.isHostPlaying();
-        const bool glowEnabled = glowOn();
         for (int row = 0; row < lanes; ++row)
         {
             if (!rowVisible(row)) continue;
             const float top = rowTop(row);
             if (top > h * 0.918f || top + h * 0.105f < h * 0.110f) continue;
-            const float reach = glowReach(cell(row, 0).getWidth(), false);
-            if (rowOutsideClip(g, row, reach)) continue;
+            if (rowOutsideClip(g, row)) continue;
             const auto& l = lane[static_cast<size_t>(row)];
             const auto colour = colours[row];
             const float led = l.stepLed;
@@ -7084,8 +7162,7 @@ void PolyrhythmMIDIEditor::paintLights(juce::Graphics& g)
                 const int display = l.page * visibleSteps + i;
                 if (display >= l.length) continue;
                 const auto bounds = cell(row, i);
-                const bool cellTouched = pnordeTouches(g, columnArea(bounds, top));
-                if (!cellTouched && !pnordeTouches(g, juce::Rectangle<float>(reach * 2.0f, reach * 2.0f).withCentre(bounds.getCentre()))) continue;
+                if (!pnordeTouches(g, columnArea(bounds, top))) continue;
                 const int index = storedStepAt(row, display);
                 const int length = juce::jmax(1, l.length);
                 const int current = l.activeStep;
@@ -7103,21 +7180,12 @@ void PolyrhythmMIDIEditor::paintLights(juce::Graphics& g)
                         + (ahead < 2 ? 0.13f * aheadWeights[ahead] : 0.0f));
                 const float motion = animationsOn() ? trail : 0.0f;
                 const bool gateOn = row == 0 && processor.getStepEnabled(index);
-                const float beatFlash = processor.isHostPlaying()
-                    ? l.rangeOpacity[display] : 0.0f;
-                const float editFlash = l.interactionFlash[index];
-                const float hoverLift = l.hoverStep == i ? 0.23f : 0.0f;
+                const auto flash = flashOf(row, display, index);
+                const float editFlash = flash.edit, hoverLift = flash.hover, activeFlash = flash.all();
                 const float glowStrength = processor.getHypnosis() / 100.0f;
-                const float activeFlash = juce::jlimit(0.0f, 1.0f,
-                    juce::jmax(beatFlash, editFlash) + hoverLift);
                 // v0.24.1: a RATCHET cell with a roll is as bright as a filled cell of another lane
                 const bool ratchet = isRatchet(row);
-                const auto hitsHere = ratchet && cellTouched ? ratchetSplit(row, index) : PnordeRatchet::Split {};
-                if (glowEnabled && glowStrength > 0.01f && activeFlash > 0.04f &&
-                    (row != 0 || gateOn))
-                    PnordeLights::cellHalo(g, bounds, colour,
-                        activeFlash, darkness, glowStrength);
-                if (!cellTouched) continue;   // only its glow reaches the redrawn area
+                const auto hitsHere = ratchet ? ratchetSplit(row, index) : PnordeRatchet::Split {};
                 PnordeLights::cellBackdrop(g, bounds, colour, darkness,
                     juce::jlimit(0.0f, 1.0f, motion + activeFlash * glowStrength * 0.55f), gateOn || (ratchet && hitsHere.count >= 2));
                 if (row == 0)
@@ -7379,10 +7447,21 @@ void PolyrhythmMIDIEditor::paintLights(juce::Graphics& g)
 // clipped around settings. 25% hard cap preserves control legibility.
 void PolyrhythmMIDIEditor::paintHppdOver(juce::Graphics& g)
 {
-    if (!processor.getPsychedelicEnabled() || processor.getVibesBleed() <= 0) return;
+    if (!processor.getPsychedelicEnabled() || processor.getVibesBleed() <= 0 || PnordeGraphics::retro()) return;
     juce::Graphics::ScopedSaveState vibesState(g);
     if (paintPart == everything && layers != nullptr) keepWindowsClear(g);
     vibes.paintOverlay(g, getLocalBounds(), processor.getVibesBleed(), processor.getPsychedelicIntensity());
+}
+// The same for PnordeOnePass.h, which lays HPPD and the glows between the layers by itself.
+PnordeOnePass::Sheet PolyrhythmMIDIEditor::sheetBetween() const
+{
+    PnordeOnePass::Sheet sheet;
+    sheet.glows = glows(); sheet.glowArea = workArea(); sheet.windows = windowsInFront();
+    const int intensity = processor.getPsychedelicIntensity(), bleed = processor.getVibesBleed();
+    if (!processor.getPsychedelicEnabled() || intensity <= 0 || PnordeGraphics::retro() || !vibes.picture().isValid()) return sheet;
+    sheet.picture = vibes.picture(); sheet.number = vibes.pictureNumber();
+    sheet.behind = vibes.strengthBehind(intensity); sheet.over = vibes.strengthOver(bleed, intensity);
+    return sheet;
 }
 // What lies above the lanes: names, titles, the logo.
 void PolyrhythmMIDIEditor::paintNames(juce::Graphics& g)
@@ -9084,12 +9163,19 @@ void PolyrhythmMIDIEditor::animationTick()
     if (learningSlot >= 0 && !processor.isLearning())      // v0.23.0: the wiggle is over
     { learnCC[static_cast<size_t>(learningSlot)].setButtonText("LEARN"); learnCC[static_cast<size_t>(learningSlot)].setToggleState(false, juce::dontSendNotification); learningSlot = -1; }
     refreshChordFader();   // v0.20.0: BOTH may have been switched on in COMPOSITION or by a program change
-    if (uiCost.tick())
-    {   // twice a second: tell HPPD how busy the UI thread is (drives AUTO quality)
-        vibes.reportUiShare(uiCost.uiThreadShare());
+    if (uiCost.tick(wantedHz))
+    {   // twice a second: tell HPPD how busy the UI thread is (drives AUTO quality). Pictures that come late count like a busy thread
+        const float share = uiCost.uiThreadShare(), smooth = uiCost.smoothness(), busy = share * 0.30f / PnordeGraphics::tight();
+        vibes.reportUiShare(smooth < PnordeGraphics::Judge::late ? juce::jmax(busy, 0.5f) : smooth < PnordeGraphics::Judge::inTime ? juce::jmax(busy, 0.3f) : busy);
         uiCost.quality = vibes.qualityText();
         // v0.24.0: draw the lanes more often while there is room, less often when it gets tight
-        if (const float share = uiCost.uiThreadShare(); share > 0.30f) pace = juce::jmax(0, pace - 1); else if (share < 0.15f) pace = juce::jmin(2, pace + 1);
+        pace.report(share, smooth, PnordeUiCost::nowMs());
+        if (isShowing())
+            if (const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds()))
+            { const double hz = display->verticalFrequencyHz.value_or(0.0); monitorHz = hz >= 20.0 ? hz : 60.0; }
+        if (PnordeGraphics::wish() == PnordeGraphics::automatic && processor.isHostPlaying() && onScreen() && settingsFileForTests == juce::File())      // v1.0.0
+            if (const int found = graphicsJudge.report(share, smooth, PnordeUiCost::nowMs()); found != PnordeGraphics::state().found)
+            { useGraphics(PnordeGraphics::automatic, found); saveUserPreference("graphicsFound", found); }      // the next time it begins there
     }
     // v0.8.2: window hidden or minimised (Ableton hides plug-in windows when
     // you switch to another app or Live Set) - nothing on screen to update,
@@ -9098,6 +9184,7 @@ void PolyrhythmMIDIEditor::animationTick()
     if (PnordeMotion::testClock() < 0.0 && (!isShowing() || (peer != nullptr && peer->isMinimised())))
     {
         if (animationTimerHz != 4) { animationTimerHz = 4; startTimerHz(4); }
+        wantedHz = 0.0;
         return;
     }
     // Host project restores can arrive after an editor is already open.
@@ -9133,11 +9220,13 @@ void PolyrhythmMIDIEditor::animationTick()
     const bool playing = processor.isHostPlaying();
     const bool animate = animationsOn();
     const bool experimentalLights = processor.getExperimentalLightsEnabled();
-    const int baseHz = experimentalLights ? 30 : 24;
-    const bool still = PnordeAccess::now().calm;
+    const bool retro = PnordeGraphics::retro();              // v1.0.0: TOASTER draws no HPPD, and everything else 12 to 25 times a second
+    const int baseHz = retro ? 12 : experimentalLights ? 30 : 24;
+    const bool still = PnordeAccess::now().calm || retro;
     const bool hppdRunning = !still && processor.getPsychedelicEnabled()
         && processor.getPsychedelicIntensity() > 0 && playing;
-    const int requestedFps = processor.getHppdFps();
+    const int requestedFps = PnordeGraphics::level() >= PnordeGraphics::low ? juce::jmin(12, processor.getHppdFps()) : processor.getHppdFps();
+    vibes.setLightestAllowed(PnordeGraphics::level() - PnordeGraphics::high);
     const int usualHz = hppdRunning
         ? juce::jmin(60, juce::jmax(baseHz, requestedFps * 2)) : baseHz;
     // v0.24.0: every picture of the screen, every second or every third
@@ -9148,6 +9237,8 @@ void PolyrhythmMIDIEditor::animationTick()
         animationTimerHz = juce::jmax(1, juce::roundToInt(1000.0 / (screenMs * beatsPerTick)));
     }
     else if (animationTimerHz != desiredHz || getTimerInterval() != 1000 / desiredHz) { animationTimerHz = desiredHz; startTimerHz(desiredHz); }
+    // v1.0.0: do they come in time (PnordeUiCost.h)? More than the screen can show is not wanted.
+    wantedHz = beatDrives() && playing ? juce::jmin(static_cast<double>(desiredHz), monitorHz / juce::jmax(1, juce::roundToInt(monitorHz / desiredHz))) : 0.0;
     // Everything below was written for baseHz pictures a second. part: how much of such a step one picture is now.
     const float part = juce::jmin(1.0f, static_cast<float>(baseHz) / static_cast<float>(juce::jmax(1, animationTimerHz)));
     const auto closer = [part](float share) { return part >= 1.0f ? share : 1.0f - std::pow(1.0f - share, part); };       // the part of the way to a goal
@@ -9197,7 +9288,7 @@ void PolyrhythmMIDIEditor::animationTick()
     // HPPD frames: independently capped at user-selected 1-60 FPS on GUI thread.
     // One active renderer, one <= 1.5 MiB image; off means zero effect buffers.
     const bool vibesActive = processor.getPsychedelicEnabled()
-        && processor.getPsychedelicIntensity() > 0;
+        && processor.getPsychedelicIntensity() > 0 && !retro;
     const int vibesMode = vibesActive ? processor.getVibesMode() + 1 : 0;
     const int vibesIntensity = processor.getPsychedelicIntensity();
     const bool vibesChanged = vibesMode != lastVibesMode
@@ -9530,7 +9621,7 @@ void PolyrhythmMIDIEditor::animationTick()
         if (stepBefore != step)
             for (int centre : { stepBefore, step })
                 if (centre >= 0)
-                    for (int d = -3; d <= 1; ++d) touch(wrapped(centre + d), d == 0 ? reach : 0.0f);
+                    for (int d = retro ? 0 : -3; d <= (retro ? 0 : 1); ++d) touch(wrapped(centre + d), d == 0 ? reach : 0.0f);      // the cells around it have a trail of light, but not in TOASTER
         if (row != 0 && (top > getHeight() * 0.918f ||
                          top + getHeight() * 0.105f < getHeight() * 0.110f))
             continue;
@@ -9565,7 +9656,9 @@ void PolyrhythmMIDIEditor::animationTick()
             const float shown = shownActivity(l.rangeOpacity[i]);
             const bool cellChanged = shown != l.cellLight[i] && (cellTurn || previous >= 1.0f);
             if (cellChanged) l.cellLight[i] = shown;
-            if (cellChanged || (experimentalLights && (previousEdit > 0.0f || previous > 0.0f)))
+            // v1.0.0: in TOASTER a light has few steps, so there is nothing to draw between two of them
+            const bool lightChanged = retro ? shownActivity(previousEdit) != shownActivity(l.interactionFlash[source]) : previousEdit > 0.0f || previous > 0.0f;
+            if (cellChanged || (experimentalLights && lightChanged))
                 touch(i, juce::jmax(previousEdit, previous) > 0.035f ? reach : 0.0f, cellChanged ? cellAndLight : lightOnly);
             const int value = processor.getLaneValue(row, source);
             if (l.values[source] != value) { l.values[source] = value; touch(i, 0.0f); }
@@ -9667,6 +9760,8 @@ void PolyrhythmMIDIEditor::animationTick()
                     juce::roundToInt(h * 0.815f));
         }
     }
+    if (layers != nullptr && PnordeGraphics::crt())           // v1.0.0: the glow of the CRT screen
+    { const double from = PnordeUiCost::nowMs(); layers->followGlow(PnordeMotion::clock(), hppdRunning); uiCost.addWork(PnordeUiCost::nowMs() - from); }
 }
 
 // How far the lanes can be scrolled.
@@ -9768,7 +9863,10 @@ void PolyrhythmMIDIEditor::applyTooltips()
     }
     keySelect.setTooltip(hint("Change the musical root: C to D raises every note two semitones."));
     scaleSelect.setTooltip(hint("Select the pitch scale for this sequence."));
-    midiOutputSelect.setTooltip(hint("Choose where the notes go: to your DAW (HOST), or to a MIDI output device."));
+    // v1.0.0: a program, and an AU in Live, reach a synth in the DAW only through a virtual MIDI cable
+    midiOutputSelect.setTooltip(hint(dawTakesNoMidi() ? "Ableton Live takes no MIDI from an AU. Use the VST3 of PNORDE there, or choose a MIDI cable here: " PNORDE_CABLE "."
+        : processor.runsAlone() ? "Choose which synth gets the notes. To play a synth inside your DAW, choose a virtual MIDI cable: " PNORDE_CABLE "."
+        : "Choose where the notes go: to your DAW (HOST), or to a MIDI output device. Does your DAW take no MIDI from plug-ins? Then choose a virtual MIDI cable: " PNORDE_CABLE "."));
     refreshMidiOutputs.setTooltip(hint("Refresh the available MIDI output devices."));
     themeSelect.setTooltip(hint("The colours of this song. The theme of every new PNORDE is in SETTINGS (gear)."));
     bendRangeSelect.setTooltip(hint("Microtonal scales force +/-2 semitones; match the receiving synth. For standard scales, choose your preferred range."));
@@ -10126,6 +10224,13 @@ void PolyrhythmMIDIEditor::showSettingsMenu()
     sizes.addItem(1000, "AUTO  (" + juce::String(PnordeInterfaceSize::automatic(room)) + " % on this screen)", true, preferred == 0);
     for (int c : PnordeInterfaceSize::choices) sizes.addItem(1000 + c, juce::String(c) + " %" + (PnordeInterfaceSize::fits(c, room) ? "" : "   (too big for this screen)"), PnordeInterfaceSize::fits(c, room), preferred == c);
     menu.addSubMenu("Interface size", sizes);
+    // v1.0.0: how much is drawn. 500 + the number in PnordeGraphics::Mode.
+    juce::PopupMenu quality;
+    static constexpr const char* about[] { "", "   everything", "   a little calmer", "   no glow, no gliding", "   a screen from 1990" };
+    quality.addItem(500, juce::String("AUTO   (") + PnordeGraphics::name(PnordeGraphics::state().found) + " on this computer)", true, PnordeGraphics::wish() == PnordeGraphics::automatic);
+    for (int m = PnordeGraphics::high; m < PnordeGraphics::modeCount; ++m) quality.addItem(500 + m, juce::String(PnordeGraphics::name(m)) + about[m], true, PnordeGraphics::wish() == m);
+    menu.addSubMenu("Graphics quality", quality);
+    menu.addItem(16, "CRT screen  (an old television)", true, PnordeGraphics::crt());                    // v1.0.0, works with every quality
     menu.addItem(6, "Left-handed guitar pictures", true, PnordeHandedness::left());
     menu.addItem(7, "Sheet music instead of chord diagrams", true, PnordeSheetMusic::on());      // v0.20.0
     menu.addItem(8, "Every chord in its own colour", true, PnordeChordColour::on());            // v0.23.0
@@ -10154,6 +10259,8 @@ void PolyrhythmMIDIEditor::showSettingsMenu()
             if (result == 13) safe->switchPlayback(PnordeTransport::whileKeyIsDown);
             if (result == 14) safe->showPresetFolderMenu();
             if (result == 9) safe->showAccessPanel();
+            if (result == 16) safe->setCrt(!PnordeGraphics::crt());
+            if (result >= 500 && result < 500 + PnordeGraphics::modeCount) safe->setGraphics(result - 500);
             if (result >= 1000) { safe->saveUserPreference("interfaceSize", result - 1000); safe->applyInterfaceSize(); }
         });
 }
@@ -10334,6 +10441,7 @@ void PolyrhythmMIDIEditor::showGuide()
               "the simple synth of Windows, a synth on your desk, or a virtual MIDI cable into your DAW."
              #endif
               " SETUP, at the bottom, has your sound card and your keyboard. Then press play."
+            : dawTakesNoMidi() ? "PNORDE makes the notes, your synth makes the sound. Ableton Live takes no MIDI from an AU like this one. Use the VST3 of PNORDE there. Or switch on the IAC Driver in Audio MIDI Setup, a MIDI cable inside your Mac: choose it here, and in Live as the MIDI input of your synth."
             : "PNORDE makes the notes, your synth makes the sound. In your DAW, load a synth on a second MIDI track. Set the MIDI input of that track to the track with PNORDE (or to PNORDE itself, if you can choose), and switch its monitoring on. Then press play.");
         put(place(randomiseButton).expanded(4), "THE QUICK START",
             "COMPOSITION: chords, strum and melody with a few clicks, and you hear them at once. RHYTHM: patterns by style, and a bass line that follows your chords. Surprise me: something new in every lane.",
@@ -10457,6 +10565,24 @@ void PolyrhythmMIDIEditor::say(const juce::String& title, const juce::String& te
     PnordeMessage m;
     m.title = title; m.text = text; m.good = good;
     if (file != juce::File()) m.choices.push_back({ "SHOW THE FILE", [file] { file.revealToUser(); } });
+    pnordeShowNotice(*this, themes[themeIndex], std::move(m));
+}
+// Is this an AU inside Ableton Live? Live takes no MIDI from an AU, and nothing on its screen says why there is no sound.
+bool PolyrhythmMIDIEditor::dawTakesNoMidi() const
+{
+    return processor.wrapperType == juce::AudioProcessor::wrapperType_AudioUnit && (liveForTests || juce::PluginHostType().isAbletonLive());
+}
+// So PNORDE says it: once on this computer, and only while the notes go to the DAW. The same words are at MIDI OUT and in SHOW ME AROUND.
+void PolyrhythmMIDIEditor::tellAboutBridge()
+{
+    if (!dawTakesNoMidi() || noticeOpen() || processor.getMidiOutputIdentifier().isNotEmpty()) return;
+    if (presetPreferences == nullptr || presetPreferences->getBoolValue("bridgeSeen", false)) return;
+    saveUserPreference("bridgeSeen", true);
+    PnordeMessage m;
+    m.title = "IN ABLETON LIVE, USE THE VST3";
+    m.text = "This is PNORDE as an AU. Ableton Live takes no MIDI from an AU, so these notes cannot reach a synth on another track.";
+    m.ways = { { "USE THE VST3", "In the browser of Live: Plug-Ins, then VST3. It can do everything. SAVE here and LOAD there (in the bottom row) take your patterns along." },
+               { "OR USE A BRIDGE", "The IAC Driver is a MIDI cable inside your Mac. Switch it on in Audio MIDI Setup, choose it here at MIDI OUT, and choose it in Live as the MIDI input of your synth." } };
     pnordeShowNotice(*this, themes[themeIndex], std::move(m));
 }
 // The big one: this song could not be read. It stays until you decide, or until your DAW loads another song.
@@ -11190,8 +11316,43 @@ void PolyrhythmMIDIEditor::applyAccess()
     resized();
     repaint();
 }
-bool PolyrhythmMIDIEditor::animationsOn() const { return processor.getAnimationsEnabled() && !PnordeAccess::now().calm; }
-bool PolyrhythmMIDIEditor::glowOn() const { return processor.getVisualGlowEnabled() && !PnordeAccess::now().calm; }
+bool PolyrhythmMIDIEditor::animationsOn() const { return processor.getAnimationsEnabled() && !PnordeAccess::now().calm && !PnordeGraphics::retro(); }
+bool PolyrhythmMIDIEditor::glowOn() const { return processor.getVisualGlowEnabled() && !PnordeAccess::now().calm && PnordeGraphics::level() != PnordeGraphics::low; }      // TOASTER stamps it, that is cheap
+
+// ---- v1.0.0 GRAPHICS QUALITY (PnordeGraphics.h) -------------------------------------------------------------
+// The choice of this computer. AUTO looks at the computer once, when the first window opens. A test always gets HIGH.
+void PolyrhythmMIDIEditor::readGraphics()
+{
+    if (presetPreferences == nullptr) return;
+    const bool test = settingsFileForTests != juce::File();
+    const int memory = test ? 0 : juce::SystemStats::getMemorySizeInMegabytes(), processors = test ? 0 : juce::SystemStats::getNumPhysicalCpus();
+    static bool first = true;
+    graphicsJudge.floor = PnordeGraphics::beginOn(0, memory);      // few but fast processor cores may rise to HIGH. With little memory it stays careful
+    const int known = test ? 0 : presetPreferences->getIntValue("graphicsFound", 0);                        // what AUTO found the last time
+    const int begin = known > 0 ? juce::jlimit(graphicsJudge.floor, static_cast<int>(PnordeGraphics::low), known) : PnordeGraphics::beginOn(processors, memory);
+    if (const bool crt = presetPreferences->getBoolValue("crtScreen", false); crt != PnordeGraphics::crt()) { PnordeGraphics::state().crt = crt; ++PnordeAccess::revision(); }
+    useGraphics(juce::jlimit(0, PnordeGraphics::modeCount - 1, presetPreferences->getIntValue("graphicsQuality", 0)), first ? begin : PnordeGraphics::state().found);
+    first = false;
+}
+void PolyrhythmMIDIEditor::setGraphics(int mode)
+{
+    saveUserPreference("graphicsQuality", mode);
+    useGraphics(mode, PnordeGraphics::state().found);
+}
+// Every open window sees the new level: a new look goes the same way as a wish of ACCESSIBILITY (applyAccess()).
+void PolyrhythmMIDIEditor::useGraphics(int wish, int found)
+{
+    const int before = PnordeGraphics::level();
+    PnordeGraphics::state().wish = wish; PnordeGraphics::state().found = found;
+    if (before != PnordeGraphics::level()) ++PnordeAccess::revision();
+}
+// The screen of an old television over everything (PnordeCrt.h). Every open window sees it with its next picture.
+void PolyrhythmMIDIEditor::setCrt(bool on)
+{
+    saveUserPreference("crtScreen", on);
+    PnordeGraphics::state().crt = on;
+    ++PnordeAccess::revision();
+}
 void PolyrhythmMIDIEditor::showAccessPanel()
 {
     auto content = std::make_unique<PnordeAccessPanel>(themes[themeIndex]);
@@ -13235,6 +13396,16 @@ void PnordeThemeLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Butto
     const bool on = button.getToggleState();
     const auto base = (on ? button.findColour(juce::TextButton::buttonOnColourId) : background)
                           .withMultipliedAlpha(enabled ? 1.0f : 0.55f);
+    if (PnordeGraphics::retro())
+    {   // v1.0.0 TOASTER: a plain block with a light and a dark edge. Pressed or switched on, the light comes from below.
+        const auto block = button.getLocalBounds();
+        const bool inside = down || on;
+        const auto light = base.interpolatedWith(juce::Colours::white, highlighted ? 0.75f : 0.45f), dark = base.interpolatedWith(juce::Colours::black, 0.65f);
+        g.setColour(base); g.fillRect(block);
+        g.setColour(inside ? dark : light); g.fillRect(block.withHeight(1)); g.fillRect(block.withWidth(1));
+        g.setColour(inside ? light : dark); g.fillRect(block.withTop(block.getBottom() - 1)); g.fillRect(block.withLeft(block.getRight() - 1));
+        return;
+    }
     const float cut = juce::jmin(PnordeStyle::controlCut, bounds.getHeight() * 0.30f);
     // Square-off the corners that face a neighbour in a connected button group.
     const bool flatLeft = button.isConnectedOnLeft(), flatRight = button.isConnectedOnRight();

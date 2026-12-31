@@ -11,6 +11,7 @@
 #     bash scripts/build-linux.sh --packages    first, once: installs what is needed (Ubuntu, Debian, Mint; asks for your password)
 #     bash scripts/build-linux.sh               everything
 #     bash scripts/build-linux.sh --only PnordeV2200RatchetTests     one test, to find a mistake
+#     bash scripts/build-linux.sh --speed       only measures how fast PNORDE is drawn (tests/speed_drawing.cpp), at two sizes of the screen's points
 #     bash scripts/build-linux.sh --install     and copy the plug-ins into your own folders (~/.vst3, ~/.lv2, ~/.local/bin)
 #   JUCE_PATH=/path/to/JUCE uses a JUCE you have already.
 # BE CAREFUL
@@ -30,16 +31,22 @@ if [[ "${1:-}" == "--packages" ]]; then
         libegl-dev libglu1-mesa-dev mesa-common-dev
     exit 0
 fi
-install=no; only=
-while [[ $# -gt 0 ]]; do case "$1" in --install) install=yes;; --only) only="$2"; shift;; esac; shift; done
+install=no; only=; speed=no
+while [[ $# -gt 0 ]]; do case "$1" in --install) install=yes;; --speed) speed=yes;; --only) only="$2"; shift;; esac; shift; done
 [[ -n "${JUCE_PATH:-}" || -d third_party/JUCE/modules ]] || git submodule update --init --depth 1 third_party/JUCE
 
 echo "[1/3] Build"
 # The same switches as in Build-And-Test.ps1: every PNORDE_BUILD_..._TESTS in CMakeLists.txt.
 switches=(); while read -r one; do switches+=("-D$one=ON"); done < <(grep -oE '^option\(PNORDE_BUILD_[A-Z0-9_]+_TESTS' CMakeLists.txt | sed 's/option(//')
+[[ $speed == no ]] || switches+=(-DPNORDE_BUILD_SPEED_TEST=ON)
 fast=$(command -v ccache || true)            # ccache, if you have it: what was built before is not built again
 # -w: no warnings here, so an error is easy to see (Visual Studio shows the warnings). -k 0: go on after an error, to see all of them.
 cmake -S . -B "$build" -G Ninja ${fast:+"-DCMAKE_CXX_COMPILER_LAUNCHER=$fast" "-DCMAKE_OBJCXX_COMPILER_LAUNCHER=$fast"} -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "${switches[@]}" ${JUCE_PATH:+"-DPNORDE_JUCE_DIR=$JUCE_PATH"}
+if [[ $speed == yes ]]; then
+    cmake --build "$build" --target PnordeSpeed
+    for sharp in 1 2; do xvfb-run -a -s "-screen 0 2560x1600x24" "$(find "$build" -type f -executable -name PnordeSpeed | head -1)" --window yes --kinds yes --sharp $sharp; done
+    exit 0
+fi
 failed=()
 tests=(); while read -r test where; do [[ "$test" == Pnorde* && "$where" != windows ]] && tests+=("$test"); done < tests/all-tests.txt
 [[ -z "$only" ]] || tests=($only)
@@ -51,7 +58,7 @@ mkdir -p "$build/test-logs"                  # a test that hangs is stopped afte
 for test in "${tests[@]}"; do
     exe=$(find "$build" -type f -executable -name "$test" | head -1)
     if [[ -n "$exe" ]] && perl -e 'alarm 1200; exec @ARGV' xvfb-run -a -s "-screen 0 2560x1600x24" "$exe" > "$build/test-logs/$test.txt" 2>&1; then echo "PASS: $test"
-    else code=$?; echo "FAIL: $test ($code)"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test")
+    else code=$?; echo "FAIL: $test ($code)"; grep -m 20 'FAIL' "$build/test-logs/$test.txt" || true; echo "  ... the end of it:"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test")
         [[ $code -lt 128 || $code == 142 ]] || perl -e 'alarm 300; exec @ARGV' xvfb-run -a gdb -batch -ex run -ex "bt 40" -ex "info threads" "$exe" 2>&1 | tail -70 || true      # it crashed: where? (142 = it was too slow)
     fi
 done

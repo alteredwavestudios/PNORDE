@@ -2,8 +2,8 @@
 
 For **Apple Silicon** (M1 and newer) and **Intel**, in the same file. macOS 11 or newer.
 
-> **This version is new and not tried in a DAW yet.** PNORDE is made on Windows. Please keep a copy of your songs, and tell us what works
-> and what does not.
+> **This version is new.** The VST3 plays in Ableton Live on Apple Silicon; other DAWs have not been tried yet. Please keep a copy of your
+> songs, and tell us what works and what does not.
 
 ## Put it in its place
 
@@ -11,12 +11,20 @@ Close your DAW. In the Finder: *Go → Go to Folder*, and paste the folder name.
 
 | File | What for | Folder |
 |---|---|---|
+| `PNORDE - Dream Sequencer.vst3` | **Ableton Live**, Bitwig, Cubase, REAPER, ... Take this one if your DAW can use it | `~/Library/Audio/Plug-Ins/VST3` |
 | `PNORDE - Dream Sequencer.component` | Logic Pro, GarageBand (AU) | `~/Library/Audio/Plug-Ins/Components` |
-| `PNORDE - Dream Sequencer.vst3` | Ableton Live, Bitwig, Cubase, REAPER, ... | `~/Library/Audio/Plug-Ins/VST3` |
 | `PNORDE - Dream Sequencer.app` | without a DAW | Applications |
 | `PNORDE - Dream Sequencer.lv2` | Ardour, Carla | `~/Library/Audio/Plug-Ins/LV2` |
 
-In Ableton Live, use the VST3. An AU cannot send its notes to another track there.
+**Why the VST3?** It can play a synth on another track and turn its knobs. An AU cannot do that in Ableton Live, and the program runs beside your DAW.
+They need a bridge: the virtual MIDI cable that every Mac has, see below.
+
+## Your DAW does not find it?
+
+- Is it in the folder **VST3**, and not in **VST**?
+- macOS may have locked it, because it came from the internet. Open the *Terminal* and type:
+  `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"PNORDE - Dream Sequencer.vst3"`
+- Let the DAW look again. In Ableton Live: *Settings → Plug-Ins*, switch on *Use VST3 Plug-In System Folders*, hold **Option** and click **Rescan**.
 
 ## "Apple could not verify ..."
 
@@ -29,9 +37,10 @@ Only do this for files from <https://github.com/alteredwavestudios/PNORDE>.
 
 ## Where the notes go
 
-[Setup for your DAW](https://github.com/alteredwavestudios/PNORDE/blob/main/docs/MIDI_SETUP.md), also for Logic Pro. A Mac has a virtual MIDI
-cable built in: open *Audio MIDI Setup* → *Window → Show MIDI Studio*, double-click *IAC Driver* and tick *Device is online*. Then choose it as **MIDI OUT**
-in the program.
+[Setup for your DAW](https://github.com/alteredwavestudios/PNORDE/blob/main/docs/MIDI_SETUP.md), also for Logic Pro.
+
+**The bridge**, for the program and for an AU in Ableton Live: open *Audio MIDI Setup* → *Window → Show MIDI Studio*, double-click *IAC Driver* and tick
+*Device is online*. Then choose it as **MIDI OUT** in PNORDE (bottom left), and as the MIDI input in your DAW.
 
 ## Build it yourself
 

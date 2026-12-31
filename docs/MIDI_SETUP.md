@@ -4,12 +4,14 @@ PNORDE makes **notes and controller movements** (MIDI). Your synth makes the sou
 different DAWs, and how to let the MACRO lanes turn the knobs of your synth.
 
 - [The idea](#the-idea)
+- [Which version of PNORDE?](#which-version-of-pnorde)
 - [1. Notes: your DAW, step by step](#1-notes-your-daw-step-by-step)
 - [2. Knobs: MACRO lanes](#2-knobs-macro-lanes)
-- [3. The PNORDE app (no DAW)](#3-the-pnorde-app-no-daw)
+- [3. The bridge: a virtual MIDI cable](#3-the-bridge-a-virtual-midi-cable)
+- [4. The PNORDE app (no DAW)](#4-the-pnorde-app-no-daw)
 - [It is silent, or the wrong thing moves](#it-is-silent-or-the-wrong-thing-moves)
 
-> **What was tried?** PNORDE is made and tested with **Ableton Live 12 on Windows**. The steps for the other DAWs come from their
+> **What was tried?** PNORDE is made and tested with **Ableton Live 12 on Windows**, and its VST3 plays in Live on a Mac, too. The steps for the other DAWs come from their
 > manuals and from guides for plug-ins that work the same way (links at the end). Did something look different on your computer?
 > Please open an issue, so we can fix this page.
 
@@ -23,7 +25,18 @@ Two tracks. The second one **listens** to the first, and its **monitoring is on*
 
 Does your DAW not let a plug-in play another one? Two ways always work:
 - **Drag**: pull the orange DRAG button in PNORDE onto the track of your synth. You get a MIDI clip.
-- **The PNORDE app and a virtual MIDI cable**: see [part 3](#3-the-pnorde-app-no-daw).
+- **A bridge**: a virtual MIDI cable that carries the notes and the knobs, see [part 3](#3-the-bridge-a-virtual-midi-cable).
+
+## Which version of PNORDE?
+
+**Take the VST3 if your DAW can use it.** Everything on this page works with it, without any extra program.
+
+| Version | Can it play your synth inside the DAW, and turn its knobs? |
+|---|---|
+| **VST3** | **Yes.** Ableton Live, FL Studio, REAPER, Bitwig, Cubase, Studio One |
+| LV2 | Yes, where you connect plug-ins yourself: Ardour, Carla, Qtractor |
+| AU (only on a Mac) | In Logic Pro 11 or newer. **Not in Ableton Live**, which takes no MIDI from an AU: use the VST3 there, or a [bridge](#3-the-bridge-a-virtual-midi-cable) |
+| The PNORDE app | No, it runs beside your DAW. It needs a [bridge](#3-the-bridge-a-virtual-midi-cable) |
 
 ## 1. Notes: your DAW, step by step
 
@@ -63,7 +76,7 @@ Or put PNORDE on the synth's own track, *in front of* the synth. Then no send is
 2. Open the header of the synth's track, choose PNORDE as its input, and switch **Monitor** on.
 
 ### Pro Tools
-PNORDE is not made for Pro Tools (it needs plug-ins in the AAX format). Use the PNORDE app with a virtual MIDI cable.
+PNORDE is not made for Pro Tools (it needs plug-ins in the AAX format). Use the PNORDE app with a [bridge](#3-the-bridge-a-virtual-midi-cable).
 
 ### Ardour, Carla, Qtractor (LV2)
 Use the LV2 version. Connect the MIDI output of PNORDE with the MIDI input of the synth in the connection window.
@@ -74,10 +87,11 @@ The Mac version is new, and nobody has tried these steps with PNORDE yet. They n
 2. Click the synth's track and open the **Track Inspector**. At **Internal MIDI In**, choose *Instrument Output* and then the track with PNORDE.
 3. Switch **Input Monitoring** on (the **I** in the header of the synth's track), and press play.
 
-In an older Logic Pro, use the PNORDE program with the IAC Driver ([how](MAC.md#where-the-notes-go)).
+In an older Logic Pro, use a [bridge](#3-the-bridge-a-virtual-midi-cable).
 
 ### Ableton Live on a Mac
-The same as on Windows, but use the VST3. An AU cannot send its notes to another track in Live.
+The same as on Windows, but use the **VST3**. With an AU, the second box under **MIDI From** is missing: Live takes no MIDI from it. If it has to be the AU,
+use a [bridge](#3-the-bridge-a-virtual-midi-cable).
 
 ## 2. Knobs: MACRO lanes
 
@@ -106,7 +120,7 @@ you can set how far the knob turns, and it is saved with your song. We recommend
 | **Ableton Live** (Suite, or Standard with Max for Live) | A free Max for Live CC mapper, see below. |
 | **REAPER** | Built in. Touch the knob → **Param** (top of the plug-in window) → **Parameter modulation/MIDI link** → **Link from MIDI or FX parameter** → MIDI → CC 102. |
 | **Bitwig Studio** | Built in. Add the modulator **MIDI** to the synth, set it to CC 102, then pull its output onto the knob. |
-| **FL Studio** | Built in. Right-click the knob → **Link to controller** (for a plug-in: move the knob, then *Tools → Last tweaked → Link to controller*). Click LEARN in the lane of PNORDE, or type the number under **Ctrl**. FL listens to its controller ports here, so this needs the [app and a cable](#3-the-pnorde-app-no-daw). |
+| **FL Studio** | Built in. Right-click the knob → **Link to controller** (for a plug-in: move the knob, then *Tools → Last tweaked → Link to controller*). Click LEARN in the lane of PNORDE, or type the number under **Ctrl**. FL listens to its controller ports here, so this needs a [bridge](#3-the-bridge-a-virtual-midi-cable). |
 | **Cubase, Studio One, others** | The *MIDI learn* of the synth, see below. |
 
 **Ableton Live, step by step**
@@ -128,9 +142,30 @@ Many synths have it: right-click a knob → *MIDI learn*.
 2. Click **LEARN** in the header of the MACRO lane. PNORDE sends a short wiggle on just this one number.
 3. The synth remembers it. Done.
 
-## 3. The PNORDE app (no DAW)
+## 3. The bridge: a virtual MIDI cable
 
-**PNORDE - Dream Sequencer.exe** is the same PNORDE as a program of its own.
+A virtual cable connects two music programs in the same computer. You need it for the PNORDE app, for an AU in Ableton Live, and for
+every DAW that takes no MIDI from a plug-in. With the VST3 in the DAWs above you don't need it.
+
+| | The cable | |
+|---|---|---|
+| Windows | **loopMIDI** (free, by Tobias Erichsen) | Start it, click **+**, and let it run. Microsoft is making one of its own for Windows 11: [MIDI Loopback](https://microsoft.github.io/MIDI/tools/midiloopbacksetup/) (still a preview) |
+| Mac | **IAC Driver** | It is already there. Open *Audio MIDI Setup* → *Window → Show MIDI Studio*, double-click *IAC Driver* and tick *Device is online* |
+| Linux | **Midi Through**, or JACK | It is already there |
+
+1. In PNORDE: **MIDI OUT** (bottom left) = that cable. This works in the app and in the plug-in. The notes then go into the cable, and no longer
+   to the DAW directly.
+2. In your DAW: switch the cable on as a MIDI **input** (in Ableton Live: *Settings → Link, Tempo & MIDI*, **Track** for notes and
+   **Remote** if knobs should follow a CC). Choose it as the input of the track with your synth, and switch monitoring on.
+3. The plug-in keeps the time of your DAW by itself. The app has its own: set the same tempo in both.
+
+Now the MIDI mapping of the DAW works, too: start it, click a knob, click **LEARN** in the MACRO lane.
+
+> Don't tick the cable under *Active MIDI inputs* in SETUP of the app. The notes would come straight back into PNORDE.
+
+## 4. The PNORDE app (no DAW)
+
+**PNORDE - Dream Sequencer** is the same PNORDE as a program of its own.
 
 - **MIDI OUT** (bottom left): where the notes go. *Microsoft GS Wavetable Synth* is a simple synth that comes with Windows,
   so you hear something at once. A real synth on a MIDI or USB cable is in the list, too.
@@ -138,28 +173,14 @@ Many synths have it: right-click a knob → *MIDI learn*.
 - **SETUP**: your sound card and your MIDI keyboard.
 - Your work is saved by itself, and comes back when you open the program again. SAVE makes a preset, which the plug-in can open, too.
 - DRAG works as well: pull a clip from the app into your DAW.
-
-### Into any DAW, through a virtual MIDI cable
-
-A virtual cable is a small program that connects two music programs. On Windows: **loopMIDI** (free, by Tobias Erichsen). Microsoft is
-making one of its own for Windows 11, called [MIDI Loopback](https://microsoft.github.io/MIDI/tools/midiloopbacksetup/) (still a preview). On a Mac
-it is already there: the IAC driver in Audio MIDI Setup. On Linux, too: "Midi Through".
-
-1. Make a cable, for example "loopMIDI Port".
-2. In the PNORDE app: **MIDI OUT** = that cable.
-3. In your DAW: switch the cable on as a MIDI **input** (in Ableton Live: *Settings → Link, Tempo & MIDI*, **Track** for notes and
-   **Remote** if knobs should follow a CC). Choose it as the input of the track with your synth, and switch monitoring on.
-4. Set the same tempo in both. PNORDE does not follow the tempo of the DAW on this way.
-
-Now the MIDI mapping of the DAW works, too: start it, click a knob, click **LEARN** in the MACRO lane.
-
-> Don't tick the cable under *Active MIDI inputs* in SETUP. The notes would come straight back into PNORDE.
+- To play a synth in your DAW, it needs [the bridge](#3-the-bridge-a-virtual-midi-cable).
 
 ## It is silent, or the wrong thing moves
 
 | What you see | Try this |
 |---|---|
-| Nothing at all | Is the DAW playing? Is monitoring on at the track of the synth? Does the synth sound when you play your keyboard? |
+| Your DAW does not offer PNORDE as a MIDI input | Is it the VST3? An AU in Ableton Live and the PNORDE app need [the bridge](#3-the-bridge-a-virtual-midi-cable). |
+| Nothing at all | Is **MIDI OUT** in PNORDE set to HOST / DAW (or to your cable)? Is the DAW playing? Is monitoring on at the track of the synth? Does the synth sound when you play your keyboard? |
 | PNORDE says STOPPED | Press play in the DAW. Or switch **WITH DAW** off and use the play button in PNORDE. In the app: SETUP → is a sound card chosen? It keeps the time. |
 | Notes, but no knob moves | Same CC number in the lane and in the mapper? Is the mapper **in front of** the synth? Is the M (mute) of the lane off? |
 | Several knobs move at once | The synth has an old MIDI learn for that number. Delete it, or choose another number in the lane. |

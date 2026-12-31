@@ -1,6 +1,6 @@
 // v0.25.0 EVOLVE: cells that play every Nth time, steps that come early or late, mutes, the MUTATE lane, a sequence
 // that follows your keys, and clips that hold exactly what you hear.
-//   --only a … (see main), --pictures <folder>
+//   --only a … (see main), --pictures <folder>, --processor yes (everything painted as on Linux)
 #define PNORDE_TEST_LOOKS_INSIDE 1
 #include "ComposerRig.h"
 #include <atomic>
@@ -736,13 +736,34 @@ struct Holder final : juce::Component
 {
     explicit Holder(Editor& e) { setSize(e.getWidth(), e.getHeight()); addAndMakeVisible(e); e.setTopLeftPosition(0, 0); }
     ~Holder() override { removeAllChildren(); }
-    juce::Image picture() { return createComponentSnapshot(getLocalBounds(), true, 1.0f); }
+   #if JUCE_MAC
+    static inline bool byProcessor = true;                               // its own painter makes other edges and letters than JUCE, so nothing could be compared
+   #else
+    static inline bool byProcessor = false;                              // --processor yes: JUCE's own painter makes it, as on Linux, and not the graphics card
+   #endif
+    juce::Image picture() { return byProcessor ? createComponentSnapshot(getLocalBounds(), true, 1.0f, juce::SoftwareImageType()) : createComponentSnapshot(getLocalBounds(), true, 1.0f); }
 };
 // How many points differ, and by how much (pictures of the whole window, any kind of image).
 std::pair<int, int> compared(const juce::Image& a, const juce::Image& b)
 {
     int points = 0, most = 0; if (a.getBounds() != b.getBounds()) return { -1, 999 }; const juce::Image::BitmapData x(a, juce::Image::BitmapData::readOnly), y(b, juce::Image::BitmapData::readOnly);
     for (int r = 0; r < a.getHeight(); ++r) for (int c = 0; c < a.getWidth(); ++c) { const auto p = x.getPixelColour(c, r), q = y.getPixelColour(c, r); const int d = juce::jmax(std::abs(p.getRed() - q.getRed()), std::abs(p.getGreen() - q.getGreen()), std::abs(p.getBlue() - q.getBlue())); most = juce::jmax(most, d); points += d > 8; } return { points, most };
+}
+// Where the processor paints (Mac, Linux, --processor yes), the page is tried twice: painted by JUCE, and by PNORDE itself.
+std::vector<bool> painters() { return Holder::byProcessor || PnordeGraphics::byProcessor() ? std::vector<bool> { false, true } : std::vector<bool> { false }; }
+// The page as its layers show it, of which only the changed parts have been drawn, must look like a page that is drawn completely
+// anew. own: PNORDE's own painter makes both, and they are the same. Else JUCE makes the second one, without any layers.
+void lookAnew(Editor& e, Holder& h, bool own, const juce::String& what)
+{
+    const auto parts = h.picture(); if (own) e.layers->releaseResources(); else e.useLayers(false);
+    const auto anew = h.picture(); if (!own) e.useLayers(true);
+    const auto [points, most] = compared(parts, anew); juce::Rectangle<int> place;      // place: where they are different
+    if (points > 40) for (int y = 0; y < anew.getHeight(); ++y) for (int x = 0; x < anew.getWidth(); ++x)
+    {
+        const auto a = parts.getPixelAt(x, y), b = anew.getPixelAt(x, y);
+        if (juce::jmax(std::abs(a.getRed() - b.getRed()), std::abs(a.getGreen() - b.getGreen()), std::abs(a.getBlue() - b.getBlue())) > 8) place = place.isEmpty() ? juce::Rectangle<int>(x, y, 1, 1) : place.getUnion({ x, y, 1, 1 });
+    }
+    CHECK(points >= 0 && points <= (own ? 0 : 40) && most <= (own ? 1 : 24), what << ", painted by " << (own ? "PNORDE" : "JUCE") << ": " << points << " points, " << most << " in " << place.toString());
 }
 void dragAt(juce::Component& c, juce::Point<float> from, juce::Point<float> to, int buttons = leftButton)
 { c.mouseDown(at(c, from, from, buttons)); for (int i = 1; i <= 8; ++i) c.mouseDrag(at(c, from + (to - from) * (i / 8.0f), from, buttons)); c.mouseUp(at(c, to, from, buttons)); }
@@ -821,13 +842,15 @@ static void theMutateWindow()
         CHECK(looked > 60 && left > 40, "looked at " << looked << " changed steps and " << left << " others"); p.setLaneMuted(row, true); const auto muted = picture(e); p.restoreMutation(); CHECK(differing(muted, picture(e), e.getLocalBounds().withTrimmedTop(e.getHeight() / 9).withTrimmedBottom(e.getHeight() / 10)) < 900, "MUTATE muted: no frames");
     }
     // the page draws only what has changed, and it looks like a page drawn completely anew
-    for (int theme : { 0, 5 }) for (const bool lights : { false, true })
+    for (const bool own : painters()) for (int theme : { 0, 5 }) for (const bool lights : { false, true })
     {
+        PnordeLayers::quickPainter() = own;
         forget(); Rig r(theme); auto& e = *r.editor; Holder h(e); Clock clock; auto& p = r.p; everything(p, 2); p.setExperimentalLightsEnabled(lights); p.setDarknessPercent(lights ? 45 : 0); p.setPsychedelicEnabled(true); p.setPsychedelicIntensity(20); const int row = mutate(p, { M::restore, 50, 60, 0 }, M::allTargets, 3); p.setAnimationsEnabled(false); e.syncFromProcessor(true); e.resized();
         const auto go = [&](double beats, double from) { playIn(r, beats, from); for (int i = 0; i < 40; ++i) { PnordeMotion::testClock() += 40.0; e.timerCallback(); e.animationTick(); h.picture(); } };
-        const auto same = [&](const char* what) { const auto in = h.picture(); e.useLayers(false); const auto direct = h.picture(); e.useLayers(true); const auto [points, most] = compared(in, direct); CHECK(points >= 0 && points <= 40 && most <= 24, what << ", theme " << theme << ", lights " << int(lights) << ": " << points << " points, " << most); };
+        const auto same = [&](const char* what) { lookAnew(e, h, own, what + juce::String(", theme ") + juce::String(theme) + ", lights " + juce::String(int(lights))); };
         go(0.5, 0.0); CHECK(e.layers != nullptr, "layers"); same("what you wrote"); go(1.0, 0.5); CHECK(p.isMutated(), "changed"); same("changed"); h.picture(); const int ground = e.layers->timesDrawn(PnordeLayers::back); go(1.0, 1.5); CHECK(e.layers->timesDrawn(PnordeLayers::back) == ground, "the background is kept"); same("changed again"); press(e.mutateBack); for (int i = 0; i < 10; ++i) { PnordeMotion::testClock() += 40.0; e.timerCallback(); h.picture(); } same("RESTORE"); go(2.5, 2.5); p.setLaneMuted(row, true); for (int i = 0; i < 10; ++i) { PnordeMotion::testClock() += 40.0; e.timerCallback(); h.picture(); } same("muted"); p.setLaneMuted(row, false); for (int i = 0; i < 10; ++i) { PnordeMotion::testClock() += 40.0; e.timerCallback(); h.picture(); } same("heard again");
     }
+    PnordeLayers::quickPainter() = false;
     // your DAW opens another song while the window is open; another Quick Program
     { forget(); Clock clock; Rig r(0); auto& e = *r.editor; auto& p = r.p; const auto empty = songOf(p); const auto tick = [&] { for (int i = 0; i < 4; ++i) { PnordeMotion::testClock() += 40.0; e.timerCallback(); } }; mutate(p, { M::restore, 50 }); tick(); CHECK(e.mutateWhich.isVisible(), "added from outside: seen"); const auto with = songOf(p); CHECK(open(p, empty), "a song without it"); tick(); CHECK(!e.mutateWhich.isVisible() && !e.mutateBack.isVisible(), "gone"); CHECK(open(p, with), "with it"); tick(); CHECK(e.mutateWhich.isVisible() && e.mutateWhich.getText() == "CHANGES: SEQ + PITCH", "back"); }
 }
@@ -838,20 +861,22 @@ static void theSafetySigns()
 {
     // a fast SEQ of 4 steps (one round = one beat), every step only every 4th time
     const auto rests = [](P& p) { plain(p); p.setLaneLength(0, 4); for (int i = 0; i < 4; ++i) { p.setStepEnabled(i, true); p.setCellRounds(0, i, N::make(4, 8)); } };
-    for (int theme : { 0, 5 }) for (const bool lights : { false, true })
+    for (const bool own : painters()) for (int theme : { 0, 5 }) for (const bool lights : { false, true })
     {
+        PnordeLayers::quickPainter() = own;
         forget(); Rig r(theme); auto& e = *r.editor; Holder h(e); Clock clock; auto& p = r.p; rests(p); p.setExperimentalLightsEnabled(lights); p.setDarknessPercent(lights ? 45 : 0); p.setAnimationsEnabled(false); p.setCellRounds(2, 1, N::make(2, 1)); p.setCellRounds(3, 5, N::make(8, 128)); e.syncFromProcessor(true); e.resized();
         const auto settle = [&](int ticks = 24) { for (int i = 0; i < ticks; ++i) { PnordeMotion::testClock() += 40.0; e.timerCallback(); e.animationTick(); h.picture(); } };
-        const auto same = [&](const juce::String& what) { const auto in = h.picture(); e.useLayers(false); const auto direct = h.picture(); e.useLayers(true); const auto [points, most] = compared(in, direct); juce::String place; if (points > 40) { int n = 0; juce::Rectangle<int> all; for (int y = 0; y < in.getHeight(); ++y) for (int x = 0; x < in.getWidth(); ++x) { const auto a = in.getPixelAt(x, y), b = direct.getPixelAt(x, y); if (juce::jmax(std::abs(a.getRed() - b.getRed()), std::abs(a.getGreen() - b.getGreen()), std::abs(a.getBlue() - b.getBlue())) > 8) { all = n++ == 0 ? juce::Rectangle<int>(x, y, 1, 1) : all.getUnion({ x, y, 1, 1 }); } } place = all.toString(); } CHECK(points >= 0 && points <= 40 && most <= 24, what << ", theme " << theme << ", lights " << int(lights) << ": " << points << " points, " << most << " in " << place); };
+        const auto same = [&](const juce::String& what) { lookAnew(e, h, own, what + ", theme " + juce::String(theme) + ", lights " + juce::String(int(lights))); };
         const auto plate = e.restPlate().toNearestInt(); juce::Image empty; const auto sign = [&] { return differing(h.picture(), empty, plate) * 100 / juce::jmax(1, plate.getWidth() * plate.getHeight()); };      // how much of the plate looks different from a page without it, in %
         settle(); empty = h.picture().createCopy(); CHECK(e.restRounds() == 0, "it stands still"); same("before"); double at = 0.0;
         for (int round = 0; round < 9; ++round) { if (round > 0) { playIn(r, 0.5, at); at += 0.5; settle(6); } playIn(r, 0.5, at); at += 0.5; settle();      // in small steps, as the real timer sees it
             CHECK(e.restRounds() == 3 - round % 4, "round " << round << ": plays again in " << e.restRounds()); CHECK(round % 4 == 3 ? sign() < 9 : sign() > 15, "round " << round << ": the sign " << sign() << " %"); same("round " + juce::String(round)); }
         // the notes come from somewhere else, or SEQ is silent anyway: no sign
         p.setLaneMuted(0, true); settle(); CHECK(e.restRounds() == 0, "muted"); same("muted"); p.setLaneMuted(0, false); p.setKeysThru(true); settle(); CHECK(e.restRounds() == 0, "KEYS THRU"); p.setKeysThru(false); settle(); CHECK(e.restRounds() == 3, "back"); same("back");
-        // one step that plays every time: nothing rests any more. And all steps off: that is no rest, either
-        p.setCellRounds(0, 2, 0); settle(); CHECK(e.restRounds() == 0, "one plays"); same("one plays"); for (int i = 0; i < 4; ++i) p.setStepEnabled(i, false); settle(); CHECK(e.restRounds() == 0, "an empty SEQ"); for (int i = 0; i < 4; ++i) { p.setStepEnabled(i, true); p.setCellRounds(0, i, N::make(4, 8)); } settle(); CHECK(e.restRounds() == 3, "again"); stopIn(r); settle(); CHECK(e.restRounds() == 0 && sign() < 9, "stopped: " << sign() << " %"); same("stopped");
+        // one step that plays every time: nothing rests any more. And all steps off: that is no rest, either (the window of a cell asks for the drawing itself)
+        p.setCellRounds(0, 2, 0); e.repaintEditedLane(0); settle(); CHECK(e.restRounds() == 0, "one plays"); same("one plays"); for (int i = 0; i < 4; ++i) p.setStepEnabled(i, false); settle(); CHECK(e.restRounds() == 0, "an empty SEQ"); for (int i = 0; i < 4; ++i) { p.setStepEnabled(i, true); p.setCellRounds(0, i, N::make(4, 8)); } settle(); CHECK(e.restRounds() == 3, "again"); stopIn(r); settle(); CHECK(e.restRounds() == 0 && sign() < 9, "stopped: " << sign() << " %"); same("stopped");
     }
+    PnordeLayers::quickPainter() = false;
     // pale cells: exactly those that sit out now, in every lane, also in PROGRAM; nothing beside them
     for (int theme : { 0, 1, 5 }) for (int columns : { 8, 16, 32 })
     {
@@ -1758,7 +1783,8 @@ int main(int argc, char** argv)
     PolyrhythmMIDIEditor::settingsFileForTests = testSettings.getFile();
     std::cout << std::unitbuf; juce::String only;
     if (argc > 2 && juce::String(argv[1]) == "--pictures") { pictures(juce::File(juce::String::fromUTF8(argv[2]))); return 0; }
-    for (int i = 1; i < argc; ++i) if (juce::String(argv[i]) == "--only" && i + 1 < argc) only = argv[++i];
+    PnordeLayers::quickPainter() = false;                         // layers are compared with JUCE's drawing, point by point. PNORDE's own painter (Mac, Linux) only where a test asks for it
+    for (int i = 1; i + 1 < argc; ++i) { if (juce::String(argv[i]) == "--only") only = argv[++i]; else if (juce::String(argv[i]) == "--processor") Holder::byProcessor = PnordeGraphics::byProcessor() = juce::String(argv[++i]) == "yes"; }
     int ran = 0; const auto wanted = [&](const char* group) { const bool yes = only.isEmpty() || only.containsChar(juce::juce_wchar(group[0])); ran += yes; return yes; };      // --only ab: both
     if (wanted("a")) theRounds();
     if (wanted("b")) theNudge();

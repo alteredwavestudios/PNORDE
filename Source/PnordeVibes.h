@@ -124,7 +124,9 @@ public:
         if (overBudget >= 1.0f && autoLevel < 2) { ++autoLevel; overBudget = underBudget = 0.0f; }
         else if (underBudget >= 6.0f && autoLevel > 0) { --autoLevel; overBudget = underBudget = 0.0f; }
     }
-    int activeLevel() const noexcept { return userQuality == qualityAuto ? autoLevel : userQuality - 1; }
+    // v1.0.0: GRAPHICS QUALITY (PnordeGraphics.h) allows no more than this. 0 = HIGH, 1 = BALANCED, 2 = LIGHT.
+    void setLightestAllowed(int level) noexcept { atLeast = juce::jlimit(0, 2, level); }
+    int activeLevel() const noexcept { return juce::jmax(atLeast, userQuality == qualityAuto ? autoLevel : userQuality - 1); }
     juce::String qualityText() const
     {
         static const char* levels[] { "HIGH", "BALANCED", "LIGHT" };
@@ -214,11 +216,16 @@ public:
         dirty = false;
     }
 
+    // The finished picture, which one it is (it counts up), and how strong it lies behind the lanes and above them (BLEED).
+    const juce::Image& picture() const noexcept { return frames[static_cast<size_t>(1 - current)]; }
+    int pictureNumber() const noexcept { return made; }
+    static float strengthBehind(int intensity) noexcept { return juce::jlimit(0.0f, 1.0f, 0.85f * intensity / 40.0f); }
+    static float strengthOver(int bleed, int intensity) noexcept { return juce::jlimit(0.0f, 0.82f, 0.82f * bleed / 50.0f * intensity / 40.0f); }
     void paintBackground(juce::Graphics& g, juce::Rectangle<int> area, int intensity) const
     {
-        const auto& f = frames[static_cast<size_t>(1 - current)];
+        const auto& f = picture();
         if (!f.isValid() || intensity <= 0) return;
-        g.setOpacity(juce::jlimit(0.0f, 1.0f, 0.85f * intensity / 40.0f));
+        g.setOpacity(strengthBehind(intensity));
         g.drawImageWithin(f, area.getX(), area.getY(), area.getWidth(), area.getHeight(),
                           juce::RectanglePlacement::stretchToFit);
         g.setOpacity(1.0f);
@@ -226,9 +233,9 @@ public:
 
     void paintOverlay(juce::Graphics& g, juce::Rectangle<int> area, int bleed, int intensity) const
     {
-        const auto& f = frames[static_cast<size_t>(1 - current)];
+        const auto& f = picture();
         if (!f.isValid() || bleed <= 0 || intensity <= 0) return;
-        g.setOpacity(juce::jlimit(0.0f, 0.82f, 0.82f * bleed / 50.0f * intensity / 40.0f));
+        g.setOpacity(strengthOver(bleed, intensity));
         g.drawImageWithin(f, area.getX(), area.getY(), area.getWidth(), area.getHeight(),
                           juce::RectanglePlacement::stretchToFit);
         g.setOpacity(1.0f);
@@ -1817,7 +1824,7 @@ private:
             g.setColour(s.colour.withAlpha(juce::jlimit(0.0f, 1.0f, s.life)));
             g.drawLine(s.x, s.y, s.x - s.vx * 0.05f, s.y - s.vy * 0.05f, 1.0f);
         }
-        current = 1 - current;
+        current = 1 - current; ++made;
     }
 
     // Draws the shapes into cached layers. Runs only on "shape" frames, and
@@ -2087,7 +2094,7 @@ private:
         }
     }
 
-    int mode = 0, width = 0, height = 0, current = 0;
+    int mode = 0, width = 0, height = 0, current = 0, made = 0;           // made: how many pictures so far
     bool dirty = true, running = false, glowPass = true;
     double ppq = 0.0, lastMs = 0.0, hallTravel = 0.0;
     float dt = 0.0f, clock = 0.0f, beatHit = 0.0f, R = 1.0f, cx = 0.0f, cy = 0.0f;
@@ -2113,7 +2120,7 @@ private:
     juce::Image solidLayer, lineLayer;   // see drawGeometryLayers()
     bool solidReady = false, direct = true;
     int folds = 1;
-    int userQuality = qualityAuto, userShapeEvery = 1, autoLevel = 0, framesSinceShape = 0;
+    int userQuality = qualityAuto, userShapeEvery = 1, autoLevel = 0, atLeast = 0, framesSinceShape = 0;
     float overBudget = 0.0f, underBudget = 0.0f;
     int shapeEvery() const noexcept
     {

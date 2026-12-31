@@ -75,6 +75,7 @@ PnordeV2510FollowTests
 PnordeV2520ClearTests
 PnordeV2530PracticeTests
 PnordeV2530StressTests
+PnordeBeta2GraphicsTests
 PnordeBeta1ProgramTests
 PnordeBeta1Lv2Tests
 PnordeV1900InstallerTests windows

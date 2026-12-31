@@ -1,5 +1,6 @@
 // v0.24.0: the theme button on the main page, LEARN in GENERATE, hidden HPPD, smooth movement and the page in layers.
-//   --only a … h (see main), --pictures <folder>
+//   --only a … h (see main), --pictures <folder>, --wrong <folder> (group f: where to put pictures that are not the same),
+//   --processor yes (everything painted as on Linux)
 #define PNORDE_TEST_LOOKS_INSIDE 1
 #include "ComposerRig.h"
 using Editor = PolyrhythmMIDIEditor;
@@ -19,7 +20,13 @@ struct Holder final : juce::Component
 {
     explicit Holder(Editor& e) { setSize(e.getWidth(), e.getHeight()); addAndMakeVisible(e); e.setTopLeftPosition(0, 0); }
     ~Holder() override { removeAllChildren(); }
-    juce::Image picture() { return createComponentSnapshot(getLocalBounds(), true, 1.0f); }
+   #if JUCE_MAC
+    static inline bool always = true;                                    // its own painter makes other edges and letters than JUCE, so nothing could be compared
+   #else
+    static inline bool always = false;                                   // --processor yes: everything as on Linux
+   #endif
+    // byProcessor: JUCE's own painter makes it, as on Linux, and not the graphics card or the one of the Mac.
+    juce::Image picture(bool byProcessor = always) { return byProcessor ? createComponentSnapshot(getLocalBounds(), true, 1.0f, juce::SoftwareImageType()) : createComponentSnapshot(getLocalBounds(), true, 1.0f); }
 };
 struct Differs { int most = 0, pixels = 0; juce::Point<int> where; };
 Differs compare(const juce::Image& a, const juce::Image& b, int allowed = 6)
@@ -197,7 +204,8 @@ static void thePictures()
 static void theWindows(const juce::File& folder)
 {
     forget(); Rig r; auto& e = *r.editor; Holder h(e); Clock c; e.moveOn();
-    CHECK(e.motion.on && e.layers == nullptr, "movement is on, no layers without need");
+    const bool always = PnordeGraphics::byProcessor();      // Mac, Linux: they stay
+    CHECK(e.motion.on && (e.layers != nullptr) == always, "movement is on, no layers without need");
     { PnordeLayers::Old o; o.everything = false; o.add({ 0, 0, 10, 100 }); o.add({ 10, 0, 10, 100 }); CHECK(o.pieces.size() == 1 && o.pieces[0] == juce::Rectangle<int>(0, 0, 20, 100), "neighbours become one"); o.add({ 500, 0, 10, 100 }); CHECK(o.pieces.size() == 2, "far ones do not"); o.add({ 2, 2, 5, 5 }); CHECK(o.pieces.size() == 2, "already in it");
       juce::Random dice(5); juce::RectangleList<int> all; for (int i = 0; i < 300; ++i) { const juce::Rectangle<int> q(dice.nextInt(900), dice.nextInt(700), 1 + dice.nextInt(60), 1 + dice.nextInt(60)); o.add(q); all.add(q); } const auto got = o.take({ 0, 0, 1000, 800 }); bool whole = true; for (const auto& q : all) whole &= got.containsRectangle(q); CHECK(whole && o.pieces.empty() && o.take({ 0, 0, 1000, 800 }).isEmpty(), "nothing is forgotten"); }
     const auto lanes = r.all(); const auto empty = h.picture();
@@ -217,7 +225,7 @@ static void theWindows(const juce::File& folder)
     { auto* picture = &w->tabs[0]; juce::ignoreUnused(picture); w->setPage(W::chordsPage); e.dismissContainedPanel(); CHECK(e.popupOverlay == nullptr, "closed in the middle of a page"); }
     CHECK(e.layers != nullptr && e.layers->anyGhost(), "a picture of it glides out"); c.go(e, 60.0); if (folder != juce::File()) save(h.picture(), folder, "close_middle"); c.go(e, 200.0); CHECK(!e.layers->anyGhost(), "gone");
     const auto after = compare(h.picture(), empty); CHECK(after.pixels == 0, "the main page as before: " << after);
-    c.go(e, 2500.0, 100.0); CHECK(e.layers == nullptr, "and the layers are put away"); e.useLayers(true); CHECK(e.layers != nullptr, "layers again"); e.setCachedComponentImage(nullptr); CHECK(e.layers == nullptr, "taken away by somebody else: the window knows"); e.repaint(); c.go(e, 30.0); const auto direct = compare(h.picture(), empty); CHECK(direct.pixels == 0, "drawn directly: " << direct);
+    c.go(e, 2500.0, 100.0); CHECK((e.layers != nullptr) == always, "and the layers are put away"); e.useLayers(true); CHECK(e.layers != nullptr, "layers again"); e.setCachedComponentImage(nullptr); CHECK(e.layers == nullptr, "taken away by somebody else: the window knows"); e.repaint(); c.go(e, 30.0); const auto direct = compare(h.picture(), empty); CHECK(direct.pixels == 0, "drawn directly: " << direct);
     CHECK(r.all() == lanes, "no lane was touched");
     // one window after the other, faster than they can glide
     for (int i = 0; i < 4; ++i) { e.showBandPanel(); c.go(e, 20.0); e.showRhythmPanel(0); c.go(e, 20.0); e.showHelpPanel(); c.go(e, 20.0); } e.dismissContainedPanel(); e.showBandPanel(); c.go(e, 20.0);
@@ -240,35 +248,47 @@ static void theWindows(const juce::File& folder)
     r.p.setLaneLength(1, 64); e.animationTick(); CHECK(e.slides[1].x == 0.0f, "nothing slides"); const auto still = e.cell(1, 3); e.lane[1].page = 1; e.animationTick(); CHECK(e.slides[1].x > 5.0f && e.cell(1, 3).getX() > still.getX(), "the next steps come from the right"); for (int i = 0; i < 40; ++i) e.animationTick(); CHECK(e.slides[1].x == 0.0f && e.cell(1, 3) == still, "and stand still");
 }
 
-// f: the page in layers looks the same as the page drawn directly
-static void theLayers(const juce::File& folder)
+// f: the page in layers looks the same as the page drawn directly. There are three ways to make the layers:
+struct Way { const char* name; bool processor, quick; };
+const Way ways[]
 {
+    { "as this computer does it", false, true },
+    { "by the processor, painted by JUCE", true, false },
+    { "by the processor, painted by PnordeQuickPainter.h", true, true },
+};
+static void theLayers(const juce::File& folder, const Way& way)
+{
+    std::cout << "  " << way.name << "\n";
+    const juce::ScopedValueSetter<bool> painter(PnordeLayers::quickPainter(), way.quick);
     int looks = 0;
     for (const int theme : { 0, 3, 5 }) for (const int bleed : { 0, 30 }) for (const bool lights : { false, true })
     {
-        forget(); Rig r(theme); auto& e = *r.editor; Holder h(e); Clock c; auto& p = r.p;
+        forget(); Rig r(theme); auto& e = *r.editor; Holder h(e); Clock c; const auto picture = [&] { return h.picture(way.processor); }; auto& p = r.p;
         p.setChordLaneShown(true); p.addOptionalLane(int(PnordeLane::Type::ccMacro)); p.setExperimentalLightsEnabled(lights); p.setDarknessPercent(lights ? 45 : 0);
         p.setPsychedelicEnabled(true); p.setPsychedelicIntensity(30); p.setVibesBleed(bleed); e.syncFromProcessor(); e.resized();
         play(r, 60); for (int i = 0; i < 8; ++i) { PnordeMotion::testClock() += 14.0; play(r, 3, 1.2 + i * 0.06); e.moveOn(); e.animationTick(); }
         CHECK(e.layers != nullptr, "HPPD plays: the page is in layers"); CHECK(e.vibes.hasFrame(), "there is a picture");
         const auto same = [&](const char* what)
         {
-            const auto in = h.picture(); e.useLayers(false); const auto direct = h.picture(); e.useLayers(true); const auto d = compare(in, direct, 8); ++looks;
+            const auto in = picture(); const bool ownEdges = way.quick && PnordeGraphics::byProcessor();
+            e.useLayers(false); const auto direct = h.picture(way.processor || PnordeGraphics::byProcessor()); e.useLayers(true); ++looks;
+            // The quick painter works out its edges more exactly than JUCE, so a few points at a corner are different (test_beta2_graphics.cpp looks at those).
+            const int faint = ownEdges ? 40 : 8, strongest = ownEdges ? 64 : 20; const auto d = compare(in, direct, faint);
             // The graphics card smooths a slanted edge a little differently when it draws only a part: a few faint points are no fault.
-            CHECK(d.pixels >= 0 && d.pixels <= 40 && d.most <= 20, what << " theme " << theme << " bleed " << bleed << " lights " << int(lights) << ": " << d);
-            if (folder != juce::File() && (d.pixels > 40 || d.most > 20 || (theme != 3 && lights && bleed == 30 && what[0] == 't'))) { save(in, folder, juce::String(what).replaceCharacter(' ', '_') + "_" + juce::String(theme) + juce::String(bleed) + (lights ? "L" : "") + "_layers"); save(direct, folder, juce::String(what).replaceCharacter(' ', '_') + "_" + juce::String(theme) + juce::String(bleed) + (lights ? "L" : "") + "_direct"); }
+            CHECK(d.pixels >= 0 && d.pixels <= 40 && d.most <= strongest, what << " theme " << theme << " bleed " << bleed << " lights " << int(lights) << ": " << d);
+            if (folder != juce::File() && (d.pixels > 40 || d.most > strongest || (theme != 3 && lights && bleed == 30 && what[0] == 't'))) { save(in, folder, juce::String(what).replaceCharacter(' ', '_') + "_" + juce::String(theme) + juce::String(bleed) + (lights ? "L" : "") + "_layers"); save(direct, folder, juce::String(what).replaceCharacter(' ', '_') + "_" + juce::String(theme) + juce::String(bleed) + (lights ? "L" : "") + "_direct"); }
         };
         same("the page");
         // a new HPPD picture: the lanes are not drawn again
-        h.picture(); const int before = e.layers->timesDrawn(); for (int i = 0; i < 5; ++i) { e.vibes.update(e.getWidth(), e.getHeight(), p); e.layers->quietly([&] { e.repaint(); }); h.picture(); }
+        picture(); const int before = e.layers->timesDrawn(); for (int i = 0; i < 5; ++i) { e.vibes.update(e.getWidth(), e.getHeight(), p); e.layers->quietly([&] { e.repaint(); }); picture(); }
         CHECK(e.layers->timesDrawn() == before, "HPPD moves behind lanes that are kept: " << e.layers->timesDrawn() - before);
         // a light runs on: the background stays, and the lanes are drawn less often than their lights
-        { const int ground = e.layers->timesDrawn(PnordeLayers::back), light = e.layers->timesDrawn(PnordeLayers::light), names = e.layers->timesDrawn(PnordeLayers::top); for (int i = 0; i < 12; ++i) { PnordeMotion::testClock() += 14.0; play(r, 1, 1.7 + i * 0.02); e.animationTick(); h.picture(); }
+        { const int ground = e.layers->timesDrawn(PnordeLayers::back), light = e.layers->timesDrawn(PnordeLayers::light), names = e.layers->timesDrawn(PnordeLayers::top); for (int i = 0; i < 12; ++i) { PnordeMotion::testClock() += 14.0; play(r, 1, 1.7 + i * 0.02); e.animationTick(); picture(); }
           CHECK(e.layers->timesDrawn(PnordeLayers::back) == ground, "the background is never drawn again"); CHECK(!lights || e.layers->timesDrawn(PnordeLayers::light) > light, "the lights are"); std::cout << "  lights " << e.layers->timesDrawn(PnordeLayers::light) - light << " names " << e.layers->timesDrawn(PnordeLayers::top) - names << " of 12\n"; }
         same("a light on its way");
         // parts that change are drawn again, and only they
-        for (int i = 0; i < 6; ++i) { PnordeMotion::testClock() += 14.0; play(r, 4, 2.0 + i * 0.08); e.animationTick(); h.picture(); } same("playing on");
-        p.setLaneValue(2, 3, 77); p.setStepEnabled(4, !p.getStepEnabled(4)); e.repaint(); same("a value"); e.targetScrollY = 60.0f; for (int i = 0; i < 30; ++i) { e.animationTick(); h.picture(); } same("scrolled");
+        for (int i = 0; i < 6; ++i) { PnordeMotion::testClock() += 14.0; play(r, 4, 2.0 + i * 0.08); e.animationTick(); picture(); } same("playing on");
+        p.setLaneValue(2, 3, 77); p.setStepEnabled(4, !p.getStepEnabled(4)); e.repaint(); same("a value"); e.targetScrollY = 60.0f; for (int i = 0; i < 30; ++i) { e.animationTick(); picture(); } same("scrolled");
         e.showBandPanel(); c.go(e, 500.0); same("with a window"); e.dismissContainedPanel(); c.go(e, 500.0); same("closed again");
     }
     std::cout << looks << " pictures compared\n";
@@ -299,15 +319,15 @@ static void thePace()
 {
     forget(); Rig r; auto& e = *r.editor; Clock c;
     // the same light, faded by 30 pictures a second and by 74
-    const auto after = [&](double hz) { e.lastScreenBeat = juce::Time::getMillisecondCounterHiRes(); e.screenMs = 1000.0 / hz; e.copyFlashIntensity = 1.0f; e.pace = 2; const int ticks = int(hz * 0.2); for (int i = 0; i < ticks; ++i) { e.lastScreenBeat = juce::Time::getMillisecondCounterHiRes(); e.pace = 2; e.animationTick(); } return e.copyFlashIntensity; };
+    const auto after = [&](double hz) { e.lastScreenBeat = juce::Time::getMillisecondCounterHiRes(); e.screenMs = 1000.0 / hz; e.copyFlashIntensity = 1.0f; e.pace.at = 2; const int ticks = int(hz * 0.2); for (int i = 0; i < ticks; ++i) { e.lastScreenBeat = juce::Time::getMillisecondCounterHiRes(); e.pace.at = 2; e.animationTick(); } return e.copyFlashIntensity; };
     e.lastScreenBeat = -1.0e9; e.copyFlashIntensity = 1.0f; for (int i = 0; i < 5; ++i) e.animationTick(); const float slow = e.copyFlashIntensity; const float fast = after(74.0);
     CHECK(e.animationTimerHz >= 70 && e.beatsPerTick == 1, "every picture of the screen: " << e.animationTimerHz); CHECK(std::abs(slow - fast) < 0.06f, "the same speed: " << slow << " " << fast);
-    e.pace = 0; e.lastScreenBeat = juce::Time::getMillisecondCounterHiRes(); CHECK(e.lanePace(24, true) == 30 && e.lanePace(24, false) == 24, "less when it gets tight"); e.lastScreenBeat = -1.0e9; CHECK(e.lanePace(24, true) == 24, "the timer goes on as before");
+    e.pace.at = 0; e.lastScreenBeat = juce::Time::getMillisecondCounterHiRes(); CHECK(e.lanePace(24, true) == 30 && e.lanePace(24, false) == 24, "less when it gets tight"); e.lastScreenBeat = -1.0e9; CHECK(e.lanePace(24, true) == 24, "the timer goes on as before");
 }
 
 static void pictures(const juce::File& folder)
 {
-    theWindows(folder); theLayers(folder); theBrackets(folder); forget();
+    theWindows(folder); theLayers(folder, ways[0]); theBrackets(folder); forget();
     for (int theme : { 0, 5, 3 }) { Rig r(theme); r.p.setChordLaneShown(true); r.editor->syncFromProcessor(); r.editor->resized(); save(r.editor->createComponentSnapshot(r.editor->getLocalBounds(), true, 1.0f), folder, "main_" + juce::String(theme)); PnordeSecrets::setHppd(true); r.editor->placeHppdButton(); save(r.editor->createComponentSnapshot(r.editor->getLocalBounds(), true, 1.0f), folder, "main_hppd_" + juce::String(theme)); PnordeSecrets::setHppd(false); r.editor->placeHppdButton();
         r.editor->showPerformanceSettingsPanel(); save(r.editor->createComponentSnapshot(r.editor->getLocalBounds(), true, 1.0f), folder, "settings_" + juce::String(theme)); if (auto* view = dynamic_cast<PnordeSettingsViewport*>(r.editor->popupOverlay->getContent())) { view->viewport.setViewPosition(0, 420); save(r.editor->createComponentSnapshot(r.editor->getLocalBounds(), true, 1.0f), folder, "settings2_" + juce::String(theme)); }
         r.editor->openPreferencesPanel(); save(r.editor->createComponentSnapshot(r.editor->getLocalBounds(), true, 1.0f), folder, "preferences_" + juce::String(theme)); r.editor->switchHppdMode(true); save(r.editor->createComponentSnapshot(r.editor->getLocalBounds(), true, 1.0f), folder, "ask_" + juce::String(theme)); }
@@ -318,16 +338,17 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::TemporaryFile testSettings(".settings");          // never the installed PNORDE's own
     PolyrhythmMIDIEditor::settingsFileForTests = testSettings.getFile();
-    std::cout << std::unitbuf; juce::String only;
+    std::cout << std::unitbuf; juce::String only; juce::File folder;
+    PnordeLayers::quickPainter() = false;                         // layers are compared with JUCE's drawing here, point by point. Group f and test_beta2_graphics.cpp look at the edges it makes
     if (argc > 2 && juce::String(argv[1]) == "--pictures") { pictures(juce::File(juce::String::fromUTF8(argv[2]))); return 0; }
-    for (int i = 1; i < argc; ++i) if (juce::String(argv[i]) == "--only" && i + 1 < argc) only = argv[++i];
+    for (int i = 1; i + 1 < argc; ++i) { if (juce::String(argv[i]) == "--only") only = argv[++i]; else if (juce::String(argv[i]) == "--processor") Holder::always = PnordeGraphics::byProcessor() = juce::String(argv[++i]) == "yes"; else if (juce::String(argv[i]) == "--wrong") folder = juce::File(juce::String::fromUTF8(argv[++i])); }
     const auto wanted = [&](const char* group) { return only.isEmpty() || only == group; };
     if (wanted("a")) theThemes();
     if (wanted("b")) theLearnEntry();
     if (wanted("c")) theSecret();
     if (wanted("d")) { theMovement(); thePictures(); }
     if (wanted("e")) theWindows({});
-    if (wanted("f")) theLayers({});
+    if (wanted("f")) for (const auto& way : ways) theLayers(folder, way);
     if (wanted("g")) theBrackets({});
     if (wanted("h")) thePace();
     if (failures == 0) std::cout << "PASS: v0.24.0\n"; else std::cout << failures << " FAILURES\n";

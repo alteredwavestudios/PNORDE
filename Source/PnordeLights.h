@@ -70,22 +70,29 @@ struct PnordeLights final
 
     // Single radial gradient gives a wide, smooth falloff for the current
     // musical step or recent edit. Only draw for active pulses, not every cell.
-    static void cellHalo(juce::Graphics& g, juce::Rectangle<float> rect,
-                         juce::Colour colour, float pulseStrength,
-                         float darkness, float strength)
+    static PnordePictures::Glow haloOf(juce::Rectangle<float> rect,
+                                       juce::Colour colour, float pulseStrength,
+                                       float darkness, float strength)
     {
-        if (rect.isEmpty()) return;
+        if (rect.isEmpty()) return {};
         const float p = juce::jlimit(0.0f, 1.0f, pulseStrength);
         const float gain = juce::jlimit(0.0f, 1.0f, strength);
-        if (p < 0.025f || gain < 0.01f) return;
+        if (p < 0.025f || gain < 0.01f) return {};
         // v0.24.0: a remembered picture instead of a new gradient every time (PnordePictures.h). Its whiteness has 12 steps.
         const auto lit = colour.withMultipliedSaturation(1.30f)
                                .interpolatedWith(juce::Colours::white, std::round(p * 12.0f) / 12.0f * 0.30f);
         const float radius = juce::jmax(10.0f, rect.getWidth() * (0.95f + 0.46f * gain));
-        const auto centre = rect.getCentre();
         const float middle = juce::jlimit(0.0f, 0.80f, 0.48f + darkness * 0.32f);
+        return { rect.getCentre(), radius, lit, p * gain * middle, 0.20f / middle, 0.33f };
+    }
+    static void cellHalo(juce::Graphics& g, juce::Rectangle<float> rect,
+                         juce::Colour colour, float pulseStrength,
+                         float darkness, float strength)
+    {
+        const auto glow = haloOf(rect, colour, pulseStrength, darkness, strength);
+        if (glow.strength <= 0.0f) return;
         const PnordePictures::Shared pictures;
-        pictures->drawLight(g, centre, radius, lit, p * gain * middle, 0.20f / middle, 0.33f);
+        pictures->drawLight(g, glow);
     }
 
     // Low-cost emissive cell pass. Invoked AFTER the global dimmer, so both

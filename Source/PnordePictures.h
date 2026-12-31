@@ -26,6 +26,8 @@
 #include <cmath>
 #include <map>
 #include <tuple>
+#include "PnordeGraphics.h"
+#include "PnordeToaster.h"
 
 class PnordePictures final
 {
@@ -35,6 +37,16 @@ public:
     static constexpr size_t most = 600;
 
     // A round light: full strength in the middle, `knee` of it at `where` (0..1 of the way out), nothing at the edge.
+    struct Glow
+    {
+        juce::Point<float> centre; float radius = 0.0f; juce::Colour colour; float strength = 0.0f, knee = 0.2f, where = 0.33f;      // strength: of its middle
+        juce::Rectangle<float> area() const { return juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(centre); }
+        bool operator==(const Glow& o) const noexcept { return centre == o.centre && radius == o.radius && colour == o.colour && strength == o.strength && knee == o.knee && where == o.where; }
+    };
+    // How much of it is left so far away from the middle (0 = the middle, 1 = the edge).
+    static float left(float out, float knee, float where) noexcept
+    { return out >= 1.0f ? 0.0f : out < where ? 1.0f + (knee - 1.0f) * out / where : knee * (1.0f - out) / (1.0f - where); }
+    // The picture of such a light in full strength. It is made once and then only drawn, larger or smaller.
     const juce::Image& light(juce::Colour colour, float knee, float where)
     {
         return find({ 0, colour.withAlpha(1.0f).getARGB(), static_cast<juce::uint32>(juce::roundToInt(knee * 1000.0f)), juce::roundToInt(where * 1000.0f) }, [&]
@@ -45,21 +57,39 @@ public:
             for (int y = 0; y < side; ++y) for (int x = 0; x < side; ++x)
             {
                 const float out = std::hypot(static_cast<float>(x) + 0.5f - half, static_cast<float>(y) + 0.5f - half) / half;
-                const float strength = out >= 1.0f ? 0.0f : out < where ? 1.0f + (knee - 1.0f) * out / where : knee * (1.0f - out) / (1.0f - where);
-                data.setPixelColour(x, y, colour.withAlpha(strength));
+                data.setPixelColour(x, y, colour.withAlpha(left(out, knee, where)));
             }
             return image;
         });
     }
     // Draws such a light. strength: how strong its middle is.
+    void drawLight(juce::Graphics& g, const Glow& l) { drawLight(g, l.centre, l.radius, l.colour, l.strength, l.knee, l.where); }
     void drawLight(juce::Graphics& g, juce::Point<float> centre, float radius, juce::Colour colour, float strength, float knee, float where)
     {
+        if (PnordeGraphics::retro()) { stampLight(g, centre, radius, colour, strength, knee, where); return; }
         g.setOpacity(juce::jlimit(0.0f, 1.0f, strength));
         g.drawImageTransformed(light(colour, knee, where), juce::AffineTransform::scale(2.0f * radius / static_cast<float>(side)).translated(centre.x - radius, centre.y - radius));
+    }
+    // v1.0.0 TOASTER: the same light as a sprite with big points. It lies on whole points of the page.
+    void stampLight(juce::Graphics& g, juce::Point<float> centre, float radius, juce::Colour colour, float strength, float knee, float where)
+    {
+        if (strength < 0.03f) return;
+        const int across = juce::jlimit(4, 120, juce::roundToInt(2.0f * radius / static_cast<float>(PnordeToaster::fat))), frame = PnordeToaster::frameOf(strength);
+        const auto& sprite = find({ 3, PnordeGraphics::oldColour(colour.withAlpha(1.0f)).getARGB(), static_cast<juce::uint32>(juce::roundToInt(knee * 1000.0f) * 1000 + juce::roundToInt(where * 1000.0f)), across * 10 + frame }, [&]
+        { return PnordeToaster::glow(PnordeGraphics::oldColour(colour.withAlpha(1.0f)), across, frame, knee, where); });
+        const int half = across * PnordeToaster::fat / 2;
+        g.setOpacity(1.0f);
+        g.drawImageTransformed(sprite, juce::AffineTransform::translation(static_cast<float>(juce::roundToInt(centre.x) - half), static_cast<float>(juce::roundToInt(centre.y) - half)));
     }
     // From nothing (left) to full strength (right).
     void drawTail(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour, float strength)
     {
+        if (PnordeGraphics::byProcessor() && !PnordeGraphics::retro())   // every row is the same there, so it needs no picture
+        {
+            g.setGradientFill({ colour.withAlpha(0.0f), area.getX(), 0.0f, colour.withAlpha(juce::jlimit(0.0f, 1.0f, strength)), area.getRight(), 0.0f, false });
+            g.fillRect(area);
+            return;
+        }
         const auto& image = find({ 1, colour.withAlpha(1.0f).getARGB(), 0, 0 }, [&]
         {
             juce::Image made(juce::Image::ARGB, 32, 4, true);
@@ -73,10 +103,10 @@ public:
     // A shade from one colour at the top to another at the bottom, to fill something with that is as high as `area`.
     juce::FillType shade(juce::Rectangle<float> area, juce::Colour top, juce::Colour bottom)
     {
-       #if JUCE_MAC
-        // A Mac paints such a shade quickly by itself, and a picture that is repeated gets edges there (seen by test_v2400_smooth.cpp).
-        return juce::ColourGradient(top, area.getX(), area.getY(), bottom, area.getX(), area.getBottom(), false);
-       #else
+        if (PnordeGraphics::retro()) return top.interpolatedWith(bottom, 0.5f);      // TOASTER: one plain colour, as an old computer did it
+        // The processor paints such a shade quickly by itself, because each row has only one colour. A repeated picture is five
+        // times slower there, and gets edges on a Mac (seen by test_v2400_smooth.cpp).
+        if (PnordeGraphics::byProcessor()) return juce::ColourGradient(top, area.getX(), area.getY(), bottom, area.getX(), area.getBottom(), false);
         const int rows = juce::jlimit(2, 2048, juce::roundToInt(std::ceil(area.getHeight())));
         const auto& image = find({ 2, top.getARGB(), bottom.getARGB(), rows }, [&]
         {
@@ -94,7 +124,6 @@ public:
         });
         const float high = area.getHeight() / static_cast<float>(rows);
         return { image, juce::AffineTransform::scale(1.0f, high).translated(area.getX(), area.getY() - high) };
-       #endif
     }
     size_t remembered() const noexcept { return pictures.size(); }       // tests
 

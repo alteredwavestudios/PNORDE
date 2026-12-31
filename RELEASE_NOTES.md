@@ -1,3 +1,23 @@
+# The next beta (not out yet)
+
+## New
+
+- **Graphics quality**, in the menu of the cog. **AUTO** looks at your computer when PNORDE opens for the first time, and later at how fast it really
+  draws. When that is too much, or the graphics chip is late, it takes a lighter mode. Or choose one yourself: **HIGH**, **NORMAL**, **LOW** or **TOASTER**.
+- **TOASTER** looks like a computer from 1990: few colours, dots, hard edges, glows made of a few squares. It is also the fastest.
+- **CRT screen**, in the same menu: PNORDE on an old television, with lines, colour dots and a soft glow. It works with every mode and theme.
+- **Much faster on a Mac and on Linux.** There the processor has to draw the window, not the graphics card. PNORDE has a way of drawing of its own for
+  that now: it needs only a fraction of the time, above all on sharp screens and with HPPD.
+- **Which plug-in should I take?** The VST3. It is the first one in all guides now, and there is a page about the bridge (a virtual MIDI cable) that
+  the program and an AU in Ableton Live need: [docs/MIDI_SETUP.md](docs/MIDI_SETUP.md#which-version-of-pnorde). An AU in Live says so itself.
+
+## Fixed
+
+- Some DAWs open a song on a thread of its own (on Linux nearly all). If you switched a program at the very same moment, the four programs could get
+  mixed up.
+
+Your songs open and sound as before.
+
 # PNORDE 1.0 beta
 
 The first version for everybody. Please try it, and tell what is odd.

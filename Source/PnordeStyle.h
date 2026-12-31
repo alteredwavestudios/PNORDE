@@ -27,10 +27,16 @@
 #include <cmath>
 
 // The name of the key for shortcuts, for tips: "UNDO (" PNORDE_CTRL " + Z)". On a Mac it is Cmd.
+// PNORDE_CABLE is a virtual MIDI cable: it carries the notes into a DAW that takes none from PNORDE directly (docs/MIDI_SETUP.md, part 3).
 #if JUCE_MAC
  #define PNORDE_CTRL "Cmd"
+ #define PNORDE_CABLE "the IAC Driver (switch it on in Audio MIDI Setup)"
+#elif JUCE_LINUX
+ #define PNORDE_CTRL "Ctrl"
+ #define PNORDE_CABLE "Midi Through"
 #else
  #define PNORDE_CTRL "Ctrl"
+ #define PNORDE_CABLE "loopMIDI, for example"
 #endif
 
 namespace PnordeStyle

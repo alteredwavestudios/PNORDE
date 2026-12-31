@@ -12,34 +12,55 @@ on:
         description: "Only this test, or empty for all"
         type: string
         default: ""
+      copy:
+        description: "With 'only': pack PNORDE all the same, as a copy to try out"
+        type: boolean
+        default: false
+      speed:
+        description: "Only measure how fast PNORDE is drawn"
+        type: boolean
+        default: false
+      mac:
+        description: "Which of GitHub's Macs: macos-15 (Apple silicon) or macos-15-intel. When one kind is busy for hours, try the other"
+        type: string
+        default: "macos-15"
   pull_request:
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15' }}
     timeout-minutes: 300
     continue-on-error: ${{ inputs.trial == true }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      - run: brew install ccache
+      - run: brew install --force-bottle ccache || true      # only if it is ready to use: making it here takes longer than it saves (Intel)
+        timeout-minutes: 5
+        continue-on-error: true
       - uses: actions/cache/restore@v4          # what the run before has built, so this one only builds what is new
         with:
           path: ~/ccache
           key: mac-${{ github.run_id }}
           restore-keys: mac-
-      - run: CCACHE_DIR=~/ccache CCACHE_MAXSIZE=3G bash scripts/build-mac.sh --install --only "$ONLY"
+      - run: CCACHE_DIR=~/ccache CCACHE_MAXSIZE=3G bash scripts/build-mac.sh --install --only "$ONLY" $SPEED $COPY
         env:
           ONLY: ${{ inputs.only }}
+          SPEED: ${{ inputs.speed == true && '--speed' || '' }}
+          COPY: ${{ inputs.copy == true && '--copy' || '' }}
       - uses: actions/cache/save@v4
         if: always()
         with:
           path: ~/ccache
           key: mac-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: success() && inputs.speed == true
+        with:
+          name: how-it-looked
+          path: build-mac/speed
+      - uses: actions/upload-artifact@v4
+        if: success() && inputs.speed != true
         with:
           name: PNORDE-Mac
           path: build-mac/dist/PNORDE-Mac.zip

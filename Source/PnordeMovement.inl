@@ -12,7 +12,7 @@
 //   JUCE calls beatOfScreen() each time the screen shows a new picture (74 times a second on a 74 Hz screen).
 //     moveOn()         all glides and fades: every time, but only what moves is drawn
 //     animationTick()  lanes, lights, HPPD: every 1st, 2nd or 3rd time. pace: fewer when PNORDE needs much of the time
-//                      in which Ableton draws its own window, more when there is room.
+//                      in which Ableton draws its own window, or when the pictures come late; more when there is room.
 //   The old timer goes on. It takes over when the screen does not call (window hidden, no window at all, tests).
 //
 // HOW TO CHANGE IT
@@ -32,7 +32,7 @@ bool PolyrhythmMIDIEditor::onScreen() const
     return isShowing() && peer != nullptr && !peer->isMinimised();
 }
 // May things move now? Not with CALM, not without a window on the screen.
-bool PolyrhythmMIDIEditor::movementAllowed() const { return animationsOn() && onScreen() && !noMovementForTests; }
+bool PolyrhythmMIDIEditor::movementAllowed() const { return animationsOn() && PnordeGraphics::level() < PnordeGraphics::low && onScreen() && !noMovementForTests; }
 
 void PolyrhythmMIDIEditor::beatOfScreen()
 {
@@ -59,7 +59,9 @@ bool PolyrhythmMIDIEditor::beatDrives() const { return juce::Time::getMillisecon
 int PolyrhythmMIDIEditor::lanePace(int usual, bool lively) const
 {
     static constexpr int paces[] { 30, 45, 75 };
-    return !beatDrives() || !animationsOn() ? usual : lively ? juce::jmax(usual, paces[juce::jlimit(0, 2, pace)]) : usual;
+    static constexpr int most[PnordeGraphics::modeCount] { 2, 2, 1, 0, 0 };                  // GRAPHICS QUALITY: HIGH, NORMAL, LOW
+    if (PnordeGraphics::retro()) { static constexpr int old[] { 12, 17, 25 }; return lively ? old[juce::jlimit(0, 2, pace.at)] : 12; }      // 25: the pictures of an old television
+    return !beatDrives() || !animationsOn() ? usual : lively ? juce::jmax(usual, paces[juce::jlimit(0, most[PnordeGraphics::level()], pace.at)]) : usual;
 }
 
 // Everything that glides or fades, one picture further.
@@ -88,9 +90,15 @@ void PolyrhythmMIDIEditor::moveOn()
 }
 
 // Layers help while music plays (lights and HPPD move over lanes that stay), and while a window glides. They stay a
-// moment longer: often the next one follows.
+// moment longer: often the next one follows. Where the processor paints (Mac, Linux) they always help, because the quick
+// painters work in them only. And so nothing has to be made ready when the music starts, or when the window opens.
 bool PolyrhythmMIDIEditor::layersHelp(double now)
 {
+    if (PnordeGraphics::retro() || PnordeGraphics::crt() || PnordeGraphics::byProcessor())      // TOASTER gets its big points and its colours there, CRT SCREEN its glass
+    {
+        if (layers != nullptr && !onScreen()) layers->releaseResources();      // nobody sees the window now, so it gives the memory back
+        return true;
+    }
     const bool plays = processor.isHostPlaying() && onScreen() && !noMovementForTests;
     if (plays || windowWaits || (layers != nullptr && layers->anyGhost())) layersUntil = now + 1500.0;
     return now < layersUntil;
@@ -105,11 +113,13 @@ void PolyrhythmMIDIEditor::useLayers(bool wanted)
         [this](juce::Graphics& g, int which)
         {
             if (which == PnordeLayers::back) paintHppdBehind(g);
+            else if (which == PnordeLayers::front && layers->glowsApart()) paintGlows(g);      // for the CRT screen
             else if (which == PnordeLayers::light) paintHppdOver(g);
             else if (which == PnordeLayers::top) cursor.paint(g, themes[themeIndex].teal);
         });
     made->onStart = [this](float scale) { uiCost.paintStarted(); motion.sharpness = scale; };
     made->onEnd = [this] { uiCost.paintFinished(); };
+    made->sheet = [this] { return sheetBetween(); };
     made->onGone = [this] { layers = nullptr; };
     layers = made.get();
     setCachedComponentImage(made.release());             // from now on it belongs to JUCE
@@ -118,7 +128,11 @@ void PolyrhythmMIDIEditor::paintLayer(juce::Graphics& g, int which)
 {
     const juce::ScopedValueSetter<int> only(paintPart, which);
     if (which == PnordeLayers::back) paintGround(g);
-    else if (which == PnordeLayers::front) paintEntireComponent(g, true);
+    else if (which == PnordeLayers::front)
+    {
+        paintEntireComponent(g, true);
+        if (layers != nullptr && layers->glowsApart()) { keepWindowsClear(g); paintDimmer(g); }      // the glows lie between it and the lit cells
+    }
     else if (which == PnordeLayers::light) { keepWindowsClear(g); paintLights(g); }
     else paintOverChildren(g);
 }

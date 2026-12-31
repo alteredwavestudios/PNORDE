@@ -12,12 +12,20 @@ on:
         description: "Only this test, or empty for all"
         type: string
         default: ""
+      speed:
+        description: "Only measure how fast PNORDE is drawn"
+        type: boolean
+        default: false
+      computer:
+        description: "Which of GitHub's computers: ubuntu-22.04, or ubuntu-22.04-arm (it has the kind of processor of a new Mac)"
+        type: string
+        default: "ubuntu-22.04"
   pull_request:
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-22.04        # an old one on purpose: what is made here also starts on every newer Linux
+    runs-on: ${{ inputs.computer || 'ubuntu-22.04' }}        # an old one on purpose: what is made here also starts on every newer Linux
     timeout-minutes: 180
     continue-on-error: ${{ inputs.trial == true }}
     steps:
@@ -29,18 +37,19 @@ jobs:
       - uses: actions/cache/restore@v4          # what the run before has built, so this one only builds what is new
         with:
           path: ~/ccache
-          key: linux-${{ github.run_id }}
-          restore-keys: linux-
-      - run: CCACHE_DIR=~/ccache CCACHE_MAXSIZE=3G bash scripts/build-linux.sh --install --only "$ONLY"
+          key: ${{ runner.arch == 'ARM64' && 'arm-linux' || 'linux' }}-${{ github.run_id }}
+          restore-keys: ${{ runner.arch == 'ARM64' && 'arm-linux' || 'linux' }}-
+      - run: CCACHE_DIR=~/ccache CCACHE_MAXSIZE=3G bash scripts/build-linux.sh --install --only "$ONLY" $SPEED
         env:
           ONLY: ${{ inputs.only }}
+          SPEED: ${{ inputs.speed == true && '--speed' || '' }}
       - uses: actions/cache/save@v4
         if: always()
         with:
           path: ~/ccache
-          key: linux-${{ github.run_id }}
+          key: ${{ runner.arch == 'ARM64' && 'arm-linux' || 'linux' }}-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: success() && inputs.speed != true
         with:
           name: PNORDE-Linux
           path: build-linux/dist/*.tar.gz
