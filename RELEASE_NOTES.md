@@ -1,12 +1,16 @@
-# The next beta (not out yet)
+# PNORDE 1.0 beta 2
+
+For Windows, and now for Linux, too.
 
 ## New
 
+- **Linux.** VST3, LV2 and the program, for 64 bit PCs with a Linux from 2022 or newer. Unpack it and type `bash install.sh`:
+  [docs/LINUX.md](docs/LINUX.md). It is new, so please tell us how it goes.
 - **Graphics quality**, in the menu of the cog. **AUTO** looks at your computer when PNORDE opens for the first time, and later at how fast it really
   draws. When that is too much, or the graphics chip is late, it takes a lighter mode. Or choose one yourself: **HIGH**, **NORMAL**, **LOW** or **TOASTER**.
 - **TOASTER** looks like a computer from 1990: few colours, dots, hard edges, glows made of a few squares. It is also the fastest.
 - **CRT screen**, in the same menu: PNORDE on an old television, with lines, colour dots and a soft glow. It works with every mode and theme.
-- **Much faster on a Mac and on Linux.** There the processor has to draw the window, not the graphics card. PNORDE has a way of drawing of its own for
+- **Much faster window on Linux** (and on a Mac, if you build it yourself). There the processor has to draw the window, not the graphics card. PNORDE has a way of drawing of its own for
   that now: it needs only a fraction of the time, above all on sharp screens and with HPPD.
 - **Which plug-in should I take?** The VST3. It is the first one in all guides now, and there is a page about the bridge (a virtual MIDI cable) that
   the program and an AU in Ableton Live need: [docs/MIDI_SETUP.md](docs/MIDI_SETUP.md#which-version-of-pnorde). An AU in Live says so itself.
@@ -17,6 +21,12 @@
   mixed up.
 
 Your songs open and sound as before.
+
+## Good to know
+
+- **No Mac download yet.** The Mac version is not tested enough. You can build it yourself: [docs/MAC.md](docs/MAC.md).
+- It is a beta. Keep a copy of important songs.
+- The Windows installer is not signed. Windows may say "Windows protected your PC": *More info → Run anyway*.
 
 # PNORDE 1.0 beta
 

@@ -2,7 +2,7 @@
 
 For **Apple Silicon** (M1 and newer) and **Intel**, in the same file. macOS 11 or newer.
 
-> **This version is new.** The VST3 plays in Ableton Live on Apple Silicon; other DAWs have not been tried yet. Please keep a copy of your
+> **There is no download for the Mac yet**, because it is not tested enough. [Build it yourself](#build-it-yourself) if you like to try it. The VST3 plays in Ableton Live on Apple Silicon; other DAWs have not been tried yet. Please keep a copy of your
 > songs, and tell us what works and what does not.
 
 ## Put it in its place

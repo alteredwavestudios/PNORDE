@@ -2,7 +2,7 @@
 
 For 64 bit PCs (x86_64), with a Linux from 2022 or newer: Ubuntu 22.04, Mint 21, Debian 12, Fedora 36, Arch and others.
 
-> **This version is new and not tried in a DAW yet.** PNORDE is made on Windows. Please keep a copy of your songs, and tell us what works
+> **Download:** [the main page](https://github.com/alteredwavestudios/PNORDE#get-it). This version is new, and PNORDE is made on Windows. Please keep a copy of your songs, and tell us what works
 > and what does not.
 
 ## Put it in its place
