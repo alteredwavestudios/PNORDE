@@ -16,7 +16,7 @@
 #   JUCE_PATH=/path/to/JUCE uses a JUCE you have already.
 # BE CAREFUL
 #   A program made on a new Linux does not start on an older one. What is given to other people is made on Ubuntu 22.04
-#   (.github/workflows/linux.yml). Until somebody has used it in a DAW on Linux, call the Linux version "untested".
+#   (.github/workflows/linux.yml).
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."

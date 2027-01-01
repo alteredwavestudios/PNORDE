@@ -1,0 +1,42 @@
+# Puts the Linux files of a finished "Linux" run into a release, exactly as they were built and tested there.
+# For the maintainer, by hand: Actions > "Linux files into a release" > Run workflow. How: docs/PUBLISHING.md
+# It may write to the releases of this repository, so it does nothing else, and nothing starts it by itself.
+name: Linux files into a release
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "The number of the finished Linux run (in its web address)"
+        type: string
+        required: true
+      tag:
+        description: "The release, for example v1.0.0-beta.2. It must exist already, as a draft is best"
+        type: string
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    continue-on-error: true        # no e-mail when something is wrong: look at the job itself
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Only a run of the Linux workflow, by hand, in which everything passed
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN" -q '.path, .event, .head_repository.full_name' | tee about.txt
+          diff about.txt <(printf '%s\n' .github/workflows/linux.yml workflow_dispatch "$GH_REPO")
+          gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" -q '.jobs[].conclusion' | tee jobs.txt
+          diff jobs.txt <(echo success)
+      - run: gh run download "$RUN" --name PNORDE-Linux --dir files
+      - name: What is in them
+        run: |
+          cd files
+          for name in PNORDE-Linux PNORDE-VST3-Linux PNORDE-LV2-Linux PNORDE-Standalone-Linux; do
+            echo "== $name"; tar -tzf "$name.tar.gz" | grep -v Licences; done
+          sha256sum *.tar.gz
+      - run: gh release upload "$TAG" files/*.tar.gz
