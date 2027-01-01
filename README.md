@@ -80,6 +80,8 @@ In PNORDE, **?** and then **SHOW ME AROUND** explains the whole window.
 
 Created by **LДNTERNS**, Altered Wave Studios · [l4nterns.bandcamp.com](https://l4nterns.bandcamp.com)
 
+**AI disclosure:** PNORDE is designed by LДNTERNS. The code and the guides were written with the help of AI (Claude, by Anthropic).
+
 PNORDE is free software under the **GNU Affero General Public License, version 3**. Use it, change it, share it. Keep the credit, and share
 your changes under the same licence: [NOTICE.md](NOTICE.md). **The music you make with it is yours.**
 
