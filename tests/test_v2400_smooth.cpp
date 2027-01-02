@@ -95,7 +95,7 @@ static void theSecret()
     forget();
     Rig r; auto& e = *r.editor; Rig other;
     CHECK(!e.hppdShown() && !e.hppdButton.isVisible(), "a new PNORDE does not show it");
-    { PnordePreferencesPanel w(*e.presetPreferences, [] {}, [](int, const juce::KeyPress&) {}); CHECK(!w.hppd.isVisible() && !w.fps.isVisible(), "PREFERENCES does not tell"); }
+    { PnordePreferencesPanel w(*e.presetPreferences, {}, false, [] {}, [](int, const juce::KeyPress&) {}); CHECK(!w.hppd.isVisible() && !w.fps.isVisible(), "PREFERENCES does not tell"); }
     const auto& f = PnordeFooterGeometry::compute(e.getWidth(), e.getHeight(), false); CHECK(e.themeSelect.getBounds() == juce::Rectangle<int>(f.theme.x, f.theme.y, f.theme.w, f.theme.h), "the theme is in its place");
     e.switchHppdMode(true);
     CHECK(e.askBox.open() && !PnordeSecrets::hppd() && !r.p.getPsychedelicEnabled(), "first it warns about light that moves");
@@ -105,7 +105,7 @@ static void theSecret()
     CHECK(e.presetPreferences->getBoolValue("hppdMode", false), "remembered on this computer");
     CHECK(e.themeSelect.getWidth() < 60 && e.hppdButton.getRight() < e.themeSelect.getX() && e.hppdButton.getY() == e.themeSelect.getY(), "the theme made room");
     { Clock c; other.editor->animationTick(); } CHECK(other.editor->hppdButton.isVisible() && !other.p.getPsychedelicEnabled(), "another open PNORDE shows the button, but stays as it is");
-    { PnordePreferencesPanel w(*e.presetPreferences, [] {}, [](int, const juce::KeyPress&) {}); CHECK(w.hppd.isVisible() && w.fps.isVisible(), "now PREFERENCES has its two lines"); }
+    { PnordePreferencesPanel w(*e.presetPreferences, {}, false, [] {}, [](int, const juce::KeyPress&) {}); CHECK(w.hppd.isVisible() && w.fps.isVisible(), "now PREFERENCES has its two lines"); }
     { Rig late; CHECK(late.editor->hppdButton.isVisible(), "a new window, too"); }
     e.switchHppdMode(false);
     CHECK(!PnordeSecrets::hppd() && !r.p.getPsychedelicEnabled() && !e.hppdButton.isVisible() && !e.presetPreferences->getBoolValue("hppdMode", true), "and off again");

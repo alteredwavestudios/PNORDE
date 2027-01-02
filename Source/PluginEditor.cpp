@@ -3882,6 +3882,9 @@ public:
         addSwitch(numerals, "Chords as Roman numerals: ii7 instead of Dm7", "romanNumerals", false);   // v0.25.0
         addSwitch(cable, "PNORDE MIDI CABLE: to knobs and synths in your DAW", "cableOn", false);
         cable.onClick = [this, save = cable.onClick] { save(); followCable(); };
+       #if JUCE_WINDOWS      // Microsoft asks for it: who uses its preview should know that it is one
+        cable.setTooltip("It uses the new MIDI of Windows 11, which is still a preview of Microsoft.");
+       #endif
         auto select = [this](juce::ComboBox& c, const juce::String& property)
         {
             c.onChange = [this, &c, property]

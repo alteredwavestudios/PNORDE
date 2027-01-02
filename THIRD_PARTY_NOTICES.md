@@ -24,7 +24,8 @@ VST is a registered trademark of Steinberg Media Technologies GmbH.
 `Windows.Devices.Midi2.dll` and `.pri`, Copyright (c) Microsoft Corporation, **MIT** licence (`third_party_licenses/Windows-MIDI-Services-MIT.txt`):
 <https://github.com/microsoft/MIDI>, package Windows.Devices.Midi2 0.99.107-preview.15, unchanged. Only in the Windows version, for the MIDI port of
 the PNORDE MIDI CABLE. It is a separate file beside PNORDE, and it is loaded only when you have switched the cable on in the settings. It can also set up MIDI over a network, so it
-contains network functions. PNORDE does not use them.
+contains network functions. PNORDE does not use them. It is a preview of Microsoft, for Windows 11 25H2 and newer. Once Windows has this file itself,
+PNORDE uses that one, and the installer leaves ours out.
 
 ## Fonts
 

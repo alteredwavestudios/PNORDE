@@ -4,6 +4,7 @@
   and no Max for Live. Notes, pitch bend, aftertouch and controllers can go through it, too: you tick what. Every PNORDE has a channel of its own.
   It is off until you switch it on in the cog menu. [How it works](docs/MIDI_SETUP.md#pnorde-midi-cable-any-knob-of-your-daw). Windows 11
   25H2 or newer, and Linux; on an older Windows with loopMIDI. Its channel has a button of its own, right beside **MIDI OUT**.
+  On Windows it uses Microsoft's new MIDI, which is still a preview.
 - **Your own defaults** (cog, *Preferences*): where every new PNORDE plays, its channel on the cable, and whether a new MACRO lane goes to the synth or
   to the cable. Songs keep what they have.
 - **LEARN in a MACRO lane** is one click, one wiggle: the controller goes up and down once. Everything else is silent for that moment: notes, bends,

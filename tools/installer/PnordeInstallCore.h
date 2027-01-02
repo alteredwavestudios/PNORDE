@@ -66,6 +66,9 @@ inline fs::path infoIn(const fs::path& bundle) { return bundle / L"Contents" / L
 inline fs::path libraryIn(const fs::path& bundle) { return bundle / L"PNORDE - Dream Sequencer.dll"; }        // of the LV2
 // The files of the PNORDE MIDI CABLE port (midicable/CMakeLists.txt). Microsoft's DLL needs the .pri.
 constexpr const wchar_t* portFiles[] { L"PnordeMidiCable.dll", L"Windows.Devices.Midi2.dll", L"Windows.Devices.Midi2.pri" };
+// Does this computer get file number i of them? Microsoft's two are a preview: only for Windows 11 25H2 (build 26200) and newer, and only until
+// Windows has its own.
+inline bool portFileIsFor(size_t i, unsigned long build, bool windowsHasIt) { return build >= 26200 && (i == 0 || !windowsHasIt); }
 inline fs::path beside(const fs::path& plugin, const wchar_t* end) { auto p = plugin; p += end; return p; }
 inline fs::path freshOf(const fs::path& place) { return beside(place, L".pnorde-new"); }
 inline fs::path oldOf(const fs::path& place) { return beside(place, L".pnorde-old"); }
@@ -255,8 +258,17 @@ inline Result install(const Payload& load, const Places& at)
     done.ok = true;
     done.text = L"PNORDE " + load.version + L" is installed.";
     if (!at.program.empty() && !load.app.empty())
+    {
+        // One that this computer should not have (any more) goes. In the VST3 and the LV2 that happens by itself: those folders are new.
+        for (const auto* name : portFiles)
+        {
+            bool wanted = false;
+            for (const auto& f : load.port) wanted = wanted || f.inside == name;
+            if (!wanted) erase(at.program / name);
+        }
         for (const auto& f : load.port)
             if (!same(at.program / f.inside, f.piece) && !put(at.program / f.inside, f.piece)) { done.text += L"\n\nOnly the PNORDE MIDI CABLE in the PNORDE program is not ready: " + f.inside.wstring() + L" could not be written. Restart the computer and install once more."; break; }
+    }
     return done;
 }
 // Takes PNORDE away. The uninstaller itself is removed by Windows (PnordeSetup.cpp).

@@ -131,6 +131,8 @@ it in again: then Live looks for its ports once more.
 - **Before you export:** record the knob as automation first. An export does not listen to MIDI ports.
 - **Which computers?** Windows 11, version 25H2 or newer, and Linux (new, please tell us if it works for you). Nobody has tried it on a Mac yet. On an older
   Windows start a [bridge](#3-the-bridge-a-virtual-midi-cable) such as loopMIDI, and choose it under *Port* in the same menu.
+- **Good to know:** on Windows the cable uses Microsoft's new MIDI, which is still a preview. The file for it comes along with PNORDE. Once Windows has
+  its own, PNORDE takes that one, and the next installer removes ours.
 
 ### PNORDE MIDI CABLE: notes and everything else
 

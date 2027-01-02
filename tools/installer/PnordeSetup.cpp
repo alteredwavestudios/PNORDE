@@ -76,6 +76,22 @@ bool placesOnThisComputer(PnordeInstall::Places& at)
     return true;
 #endif
 }
+// The number of this Windows, 26200 for Windows 11 25H2. 0: unknown.
+unsigned long windowsBuild()
+{
+    OSVERSIONINFOW v {}; v.dwOSVersionInfoSize = sizeof(v);
+    const auto library = GetModuleHandleW(L"ntdll.dll");
+    const auto tell = library == nullptr ? nullptr : reinterpret_cast<LONG (WINAPI*)(OSVERSIONINFOW*)>(reinterpret_cast<void*>(GetProcAddress(library, "RtlGetVersion")));
+    return tell != nullptr && tell(&v) == 0 ? v.dwBuildNumber : 0;
+}
+// Has Windows got Microsoft's MIDI file itself by now?
+bool windowsHasMidi()
+{
+    wchar_t folder[MAX_PATH] {};
+    const auto length = GetSystemDirectoryW(folder, MAX_PATH);
+    std::error_code e;
+    return length > 0 && length < MAX_PATH && PnordeInstall::fs::exists(PnordeInstall::fs::path(folder) / PnordeInstall::portFiles[1], e);
+}
 // Is a program open whose name begins like this?
 bool isOpen(const wchar_t* name)
 {
@@ -174,7 +190,8 @@ int installNow(const PnordeInstall::Places& at)
     load.app = { { {}, resource(4), pnordeAppSha256 } };
     if (lv2) load.lv2 = { { L"PNORDE - Dream Sequencer.dll", resource(5), pnordeLv2Sha256 }, { L"manifest.ttl", resource(6), {} }, { L"dsp.ttl", resource(7), {} }, { L"ui.ttl", resource(8), {} } };
     if (pnordePortSha256[0] != nullptr)                           // PNORDE MIDI CABLE has a MIDI port of its own
-        for (int i = 0; i < 3; ++i) load.port.push_back({ PnordeInstall::portFiles[i], resource(9 + i), pnordePortSha256[i] });
+        for (int i = 0; i < 3; ++i)
+            if (PnordeInstall::portFileIsFor(static_cast<size_t>(i), windowsBuild(), windowsHasMidi())) load.port.push_back({ PnordeInstall::portFiles[i], resource(9 + i), pnordePortSha256[i] });
     PnordeInstall::Result result;
     for (;;)
     {

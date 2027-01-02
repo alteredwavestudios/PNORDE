@@ -19,7 +19,8 @@
 //   - Never two ports with the same id at once: that ended the whole MIDI service of Windows (tried on 2027-01-01, Windows
 //     26300 with Midi2.VirtualMidiTransport 1.0.15). `only` below sees to it, for every program on this PC.
 //   - The name and the id stay the same for ever. A DAW finds its settings again by them.
-//   - Windows.Devices.Midi2.dll has to be in the same folder.
+//   - Windows.Devices.Midi2.dll has to be in the same folder, until Windows brings its own. Ours is a preview. Microsoft allows us to give
+//     it away for Windows 11 25H2 and newer, and wants it gone once Windows has its own. So we look in Windows first.
 //   - Opening, closing and opening again in one program has to work: a DAW that loads another song does exactly that.
 // ============================================================================
 #include <windows.h>
@@ -61,9 +62,10 @@ struct State
 };
 State& state() { static auto* s = new State; return *s; }
 
-// Windows.Devices.Midi2.dll from our own folder. Once it is loaded, C++/WinRT finds it by its name.
+// Windows.Devices.Midi2.dll: the one of Windows, or else the one from our own folder. Once it is loaded, C++/WinRT finds it by its name.
 bool loadMidi() noexcept
 {
+    if (LoadLibraryExW(L"Windows.Devices.Midi2.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32) != nullptr) return true;
     HMODULE self = nullptr;
     wchar_t path[2048] {};
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&loadMidi), &self)) return false;
