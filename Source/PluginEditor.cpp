@@ -10901,6 +10901,7 @@ void PolyrhythmMIDIEditor::tellAboutBridge()
 // Three steps. It comes by itself once on every computer.
 void PolyrhythmMIDIEditor::explainCable()
 {
+    if (needsRawPort()) { explainRawPort(); return; }
     const bool live = liveForTests || juce::PluginHostType().isAbletonLive();
     const auto cable = processor.getCablePort();
     const auto port = cable.isEmpty() ? juce::String(PnordeCable::portName()) : cable;
@@ -10922,9 +10923,35 @@ void PolyrhythmMIDIEditor::explainNoPort()
     m.text = cableProblem() + " Until then your notes go to the DAW as usual.";
     pnordeShowNotice(*this, themes[themeIndex], std::move(m));
 }
+// REAPER and Bitwig for Linux only list "raw" MIDI devices, and the port of a program is none. As long as PNORDE's own port is chosen they cannot see it.
+bool PolyrhythmMIDIEditor::needsRawPort() const
+{
+    if (processor.getCablePort().isNotEmpty()) return false;
+   #if JUCE_LINUX
+    const juce::PluginHostType host;
+    return rawForTests || host.isReaper() || host.isBitwigStudio();
+   #else
+    return rawForTests;
+   #endif
+}
+// What to do there: the go-between of Linux, and for REAPER the way without any cable.
+void PolyrhythmMIDIEditor::explainRawPort()
+{
+    const bool reaper = rawForTests || juce::PluginHostType().isReaper();
+    PnordeMessage m;
+    m.good = true;
+    m.title = reaper ? "IN REAPER YOU NEED NO CABLE" : "BITWIG NEEDS ONE STEP MORE";
+    m.text = juce::String(reaper ? "REAPER can do all of it by itself." : "You only need this for its MIDI mapping.") + " On Linux it does not list PNORDE MIDI CABLE: it only sees raw MIDI devices.";
+    if (reaper) m.ways = { { "NOTES", "Drag from ROUTE of this track to the track of your synth." },
+                           { "A KNOB", "Leave the MACRO on TO: SYNTH. Touch the knob, then click Param, Parameter modulation/MIDI link, Link from MIDI, and choose the CC of the lane." } };
+    m.ways.push_back({ reaper ? "STILL WANT THE CABLE?" : "START THE GO-BETWEEN", "In a terminal: sudo modprobe snd-virmidi" });
+    m.ways.push_back({ "CHOOSE IT TWICE", "Here: cog, PNORDE MIDI CABLE, Port, VirMIDI. In your DAW: the same one as a MIDI input." });
+    pnordeShowNotice(*this, themes[themeIndex], std::move(m));
+}
 // The same for notes: how a synth in the DAW gets them.
 void PolyrhythmMIDIEditor::explainCableMusic()
 {
+    if (needsRawPort()) { explainRawPort(); return; }
     const bool live = liveForTests || juce::PluginHostType().isAbletonLive();
     const auto other = processor.getCablePort();
     const auto port = other.isEmpty() ? juce::String(PnordeCable::portName()) : other;

@@ -6,6 +6,7 @@
 #   The port needs the sequencer of ALSA. Every Linux for the desktop has it, but GitHub's computers do not: their system is
 #   made without any sound. So this starts a small virtual computer with the normal kernel of Ubuntu, and runs group j of
 #   tests/test_beta3_cable.cpp there: another program finds the port, connects with it and counts what PNORDE plays.
+#   Then the same through snd-virmidi, the go-between for DAWs that only open raw MIDI devices (REAPER, Bitwig).
 # WHO USES IT
 #   .github/workflows/linux.yml. On your own Linux you do not need it: there, build-linux.sh runs the same test directly.
 # HOW TO USE IT
@@ -32,10 +33,12 @@ depmod -b "$work/kernel" "$version"
 
 echo "The first files of the virtual computer: the parts of the kernel for the shared folder and for MIDI"
 number=100
-for module in 9pnet_virtio 9p snd-seq; do
+for module in 9pnet_virtio 9p snd-seq snd-virmidi; do
     while read -r what file _; do
         [[ "$what" == insmod ]] || continue      # "builtin": it is in the kernel already
-        to="$work/first/modules/$((number++))-$(basename "$file" .zst)"
+        name=$(basename "$file" .zst)
+        compgen -G "$work/first/modules/*-$name" > /dev/null && continue      # two of them need the same one
+        to="$work/first/modules/$((number++))-$name"
         if [[ "$file" == *.zst ]]; then zstd -dqc "$file" > "$to"; else cp "$file" "$to"; fi
     done < <(modprobe -d "$work/kernel" -S "$version" --show-depends "$module")
 done
@@ -46,7 +49,7 @@ cat > "$work/first/init" <<END
 b=/bin/busybox
 \$b mkdir -p /proc /sys /dev /new
 \$b mount -t proc proc /proc; \$b mount -t sysfs sysfs /sys; \$b mount -t devtmpfs devtmpfs /dev
-for module in /modules/*; do \$b insmod \$module; done
+for module in /modules/*; do case \$module in *snd-virmidi.ko) more="index=-2 midi_devs=1";; *) more="";; esac; \$b insmod \$module \$more; done      # as in docs/LINUX.md
 \$b mount -t 9p -o trans=virtio,version=9p2000.L,cache=loose,msize=262144,ro everything /new || echo "NO SHARED FOLDER"
 for folder in proc sys dev; do \$b mount -o bind /\$folder /new/\$folder; done
 for folder in tmp run; do \$b mount -t tmpfs tmpfs /new/\$folder; done
@@ -63,4 +66,4 @@ said=build-linux/test-logs/port.txt
 sudo timeout 600 qemu-system-x86_64 -accel kvm -accel tcg -cpu max -smp 2 -m 4096 -nographic -no-reboot \
     -kernel "$work/kernel/boot/vmlinuz-$version" -initrd "$work/first.gz" -append "console=ttyS0 quiet panic=-1" \
     -virtfs local,path=/,mount_tag=everything,security_model=none,readonly=on,multidevs=remap < /dev/null | tee "$said" || true
-if grep -q "ANSWER 0" "$said" && grep -q "the real port:" "$said" && ! grep -q SKIPPED "$said"; then echo "PASSED: the MIDI port on a real Linux"; else echo "FAIL: the MIDI port on a real Linux"; exit 1; fi
+if grep -q "ANSWER 0" "$said" && grep -q "the real port:" "$said" && grep -q "as REAPER hears it" "$said" && ! grep -q SKIPPED "$said"; then echo "PASSED: the MIDI port on a real Linux"; else echo "FAIL: the MIDI port on a real Linux"; exit 1; fi

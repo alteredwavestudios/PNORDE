@@ -477,6 +477,7 @@ public:
     bool dawTakesNoMidi() const;
     void tellAboutBridge();                             // says so, once on this computer
     inline static bool liveForTests = false;            // a test pretends to be in Ableton Live
+    inline static bool rawForTests = false;             // a test pretends to be in REAPER on Linux
     std::unique_ptr<juce::Component> notice;            // the message while it is (or was) open
     // v0.11.0: one lane, copied. Shared by every PNORDE in this program (message thread).
     inline static PolyrhythmMIDIProcessor::LaneClip copiedLane;
@@ -1153,6 +1154,8 @@ private:
     void cableChosen(int slot, int id);
     void explainCable();
     void explainCableMusic();
+    bool needsRawPort() const;
+    void explainRawPort();
     void explainNoPort();
     juce::PopupMenu cableSettingsMenu();                    // cog, PNORDE MIDI CABLE: the switch, what goes through it, channel, port
     void showCableSettings();

@@ -129,7 +129,8 @@ it in again: then Live looks for its ports once more.
 - **Your own defaults:** cog → *Preferences*. There you choose where every new PNORDE plays (MIDI OUT), which channel it takes on the cable, and
   whether a new MACRO lane goes to the synth or to the cable. Songs keep what they have.
 - **Before you export:** record the knob as automation first. An export does not listen to MIDI ports.
-- **Which computers?** Windows 11, version 25H2 or newer, and Linux (new, please tell us if it works for you). Nobody has tried it on a Mac yet. On an older
+- **Which computers?** Windows 11, version 25H2 or newer, and Linux (new, please tell us if it works for you; REAPER and Bitwig need
+  [one step more](LINUX.md#reaper-and-bitwig-the-go-between) there). Nobody has tried it on a Mac yet. On an older
   Windows start a [bridge](#3-the-bridge-a-virtual-midi-cable) such as loopMIDI, and choose it under *Port* in the same menu.
 - **Good to know:** on Windows the cable uses Microsoft's new MIDI, which is still a preview. The file for it comes along with PNORDE. Once Windows has
   its own, PNORDE takes that one, and the next installer removes ours.
@@ -198,7 +199,7 @@ every DAW that takes no MIDI from a plug-in. With the VST3 in the DAWs above you
 |---|---|---|
 | Windows | **loopMIDI** (free, by Tobias Erichsen) | Start it, click **+**, and let it run. Microsoft is making one of its own for Windows 11: [MIDI Loopback](https://microsoft.github.io/MIDI/tools/midiloopbacksetup/) (still a preview) |
 | Mac | **IAC Driver** | It is already there. Open *Audio MIDI Setup* → *Window → Show MIDI Studio*, double-click *IAC Driver* and tick *Device is online* |
-| Linux | **Midi Through**, or JACK | It is already there. The plug-in and the app also have a cable of their own: [PNORDE MIDI CABLE](#pnorde-midi-cable-any-knob-of-your-daw) |
+| Linux | **Midi Through**, or JACK | It is already there. The plug-in and the app also have a cable of their own: [PNORDE MIDI CABLE](#pnorde-midi-cable-any-knob-of-your-daw). REAPER and Bitwig need [one step more](LINUX.md#reaper-and-bitwig-the-go-between) |
 
 1. In PNORDE: **MIDI OUT** (bottom left) = that cable. This works in the app and in the plug-in. The notes then go into the cable, and no longer
    to the DAW directly.

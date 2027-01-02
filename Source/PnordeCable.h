@@ -110,13 +110,16 @@ struct WindowsPort final : Port
 #endif
 
 #if !JUCE_WINDOWS
-std::unique_ptr<Port> openUnixPort(int& answer);      // Linux and Mac: PnordeCableUnix.h
+std::unique_ptr<Port> openUnixPort(const juce::String& cable, int& answer);      // Linux and Mac: PnordeCableUnix.h
 #endif
 
 // Opens the port. cable: the name of an ordinary MIDI output, or empty for our own port.
 inline std::unique_ptr<Port> openPort(const juce::String& cable, int& answer)
 {
     if (testPort()) return testPort()(answer);
+   #if JUCE_LINUX
+    return openUnixPort(cable, answer);       // both kinds: JUCE's list of ports may change in the thread of the window while this one reads it
+   #else
     if (cable.isNotEmpty())
     {
         answer = noCable;
@@ -130,7 +133,8 @@ inline std::unique_ptr<Port> openPort(const juce::String& cable, int& answer)
     answer = WindowsPort::library().open();
     return answer == works ? std::make_unique<WindowsPort>() : nullptr;
    #else
-    return openUnixPort(answer);
+    return openUnixPort(cable, answer);
+   #endif
    #endif
 }
 

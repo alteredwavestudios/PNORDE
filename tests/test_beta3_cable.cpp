@@ -277,7 +277,9 @@ static void theSettings(const juce::String& pictures)
         e.cableChosen(-1, 11); CHECK(p.getCablePasses() == H::notes && has(11) && ticked, "notes"); CHECK(e.noticeOpen(), "the first time it says how"); picture(e, "music_" + juce::String(theme)); e.notice->setVisible(false); e.cableChosen(-1, 11); CHECK(p.getCablePasses() == 0, "off again"); for (int i = 0; i < 4; ++i) { e.cableChosen(-1, 11 + i); CHECK(p.getCablePasses() == (2 << i) - 1, "one after the other"); } CHECK(!e.noticeOpen(), "once is enough"); CHECK(has(10) && ticked && e.midiOutputSelect.getSelectedId() == 2 && e.midiOutputSelect.getText() == H::portName(), "all four = EVERYTHING, and MIDI OUT says so"); picture(e, "everything_" + juce::String(theme));
         e.midiOutputSelect.setSelectedId(1, juce::sendNotificationSync); CHECK(p.getCablePasses() == 0 && e.midiOutputSelect.getSelectedId() == 1, "MIDI OUT: the DAW again"); e.midiOutputSelect.setSelectedId(2, juce::sendNotificationSync); CHECK(p.getCablePasses() == H::everything && e.midiOutputSelect.getSelectedId() == 2, "MIDI OUT: the cable"); CHECK(e.cableChannelButton.isVisible() && e.cableChannelButton.getButtonText() == "CH 1", "its channel stands beside it: " << e.cableChannelButton.getButtonText()); e.cableChosen(-1, 106); CHECK(p.getCableChannel() == 6 && p.isCableChannelPicked() && e.cableChannelButton.getButtonText() == "CH 6" && e.midiOutputSelect.getSelectedId() == 2 && p.getCablePasses() == H::everything, "channel 6, and it is still the cable"); { auto m = e.cableChannelMenu(100); bool there = false, six = false; juce::String label; item(m, 106, there, six, label); CHECK(there && six, "ticked"); } e.cableChosen(-1, 100); CHECK(p.getCableChannel() == 1 && !p.isCableChannelPicked() && e.cableChannelButton.getButtonText() == "CH 1", "the next free one"); e.cableChosen(-1, 10); CHECK(p.getCablePasses() == 0 && e.midiOutputSelect.getSelectedId() == 1, "EVERYTHING off");
         CHECK(has(15) && !ticked && text.contains("none"), "no MACRO lanes: " << text); const int a = macro(p, 102), b = macro(p, 103); showRow(e, a); e.saveUserPreference("cableSeen", true); e.cableChosen(a - 7, 2); CHECK(has(15) && !ticked && text.contains("1 of 2"), text); e.cableChosen(-1, 15); CHECK(p.isOnCable(a - 7) && p.isOnCable(b - 7) && has(15) && ticked, "all of them"); e.undoEdit(); CHECK(p.isOnCable(a - 7) && !p.isOnCable(b - 7), "UNDO"); e.cableChosen(-1, 15); e.cableChosen(-1, 15); CHECK(!p.isOnCable(a - 7) && !p.isOnCable(b - 7), "none"); e.cableChosen(-1, 14); CHECK(has(15) && ticked, "with the controllers they go along"); e.cableChosen(-1, 14);
-        e.cableChosen(-1, 8); CHECK(e.noticeOpen(), "how to play a synth"); e.notice->setVisible(false); answerNow = H::usedElsewhere; e.cableChosen(a - 7, 2); p.setCablePort("away"); CHECK(soon([&] { return p.getCableAnswer() == H::usedElsewhere; }) && has(16), "no port: it says why"); e.cableChosen(-1, 16); CHECK(e.noticeOpen(), "here"); e.notice->setVisible(false); answerNow = H::works;
+        e.cableChosen(-1, 8); CHECK(e.noticeOpen(), "how to play a synth"); e.notice->setVisible(false);
+        PolyrhythmMIDIEditor::rawForTests = true; CHECK(e.needsRawPort(), "REAPER on Linux does not see our port"); e.cableChosen(-1, 5); CHECK(e.noticeOpen(), "so it says what to do"); picture(e, "raw_" + juce::String(theme)); e.notice->setVisible(false); p.setCablePort("VirMIDI 1-0"); CHECK(!e.needsRawPort(), "with this one it does"); p.setCablePort({}); PolyrhythmMIDIEditor::rawForTests = false; CHECK(!e.needsRawPort(), "everywhere else");
+        answerNow = H::usedElsewhere; e.cableChosen(a - 7, 2); p.setCablePort("away"); CHECK(soon([&] { return p.getCableAnswer() == H::usedElsewhere; }) && has(16), "no port: it says why"); e.cableChosen(-1, 16); CHECK(e.noticeOpen(), "here"); e.notice->setVisible(false); answerNow = H::works;
         e.cableChosen(-1, 10); e.setCableSwitch(false); CHECK(e.midiOutputSelect.getSelectedId() == 1 && p.getCablePasses() == H::everything, "switched off: MIDI OUT is the DAW, and the song keeps what you ticked"); e.setCableSwitch(true); CHECK(e.midiOutputSelect.getSelectedId() == 2, "and on");
     }
 }
@@ -387,6 +389,26 @@ static void theRealPort()
     }
     CHECK(soon([&] { return find().empty(); }), "it goes with the last PNORDE"); snd_seq_close(ear); H::testPort() = pretend;
 }
+// REAPER and Bitwig only open raw devices. snd-virmidi is such a device and a port at once: PNORDE plays into the port, and we read the device as REAPER does.
+static void theRawWay()
+{
+    const auto pretend = H::testPort(); H::testPort() = nullptr; juce::String name; P p; rich(p); for (const auto& d : p.getAvailableMidiOutputs()) if (name.isEmpty() && d.name.startsWith("VirMIDI")) name = d.name;
+    if (name.isEmpty()) { std::cout << "the way of REAPER was not tried: no snd-virmidi here\n"; H::testPort() = pretend; return; }
+    const auto device = "hw:" + name.fromFirstOccurrenceOf(" ", false, false).replaceCharacter('-', ','); snd_rawmidi_t* raw = nullptr; const int opened = snd_rawmidi_open(&raw, nullptr, device.toRawUTF8(), SND_RAWMIDI_NONBLOCK); CHECK(opened >= 0 && raw != nullptr, device << ": " << opened); if (raw == nullptr) { H::testPort() = pretend; return; }
+    std::vector<std::uint8_t> bytes; const auto read = [&] { std::uint8_t some[256]; for (;;) { const auto n = snd_rawmidi_read(raw, some, sizeof some); if (n <= 0) return; bytes.insert(bytes.end(), some, some + n); } }; read();      // the first time switches it on
+    channelLane(p, { 0, 5 }); p.setCableChannel(3); p.setCablePasses(H::everything); p.setCablePort("no such cable"); CHECK(soon([&] { return p.getCableAnswer() == H::noCable; }), "no such cable: " << p.getCableAnswer()); p.setCablePort("VirMIDI 77-0"); CHECK(soon([&] { return p.getCableAnswer() == H::works; }), "another number, the same go-between: " << p.getCableAnswer());
+    for (const auto& which : { juce::String("VirMIDI 77-0"), name })
+    {
+        p.setCablePort(which); nap(100); CHECK(soon([&] { return p.getCableAnswer() == H::works; }), which << ": " << p.getCableAnswer()); still(p); read(); bytes.clear(); playFor(p, 1.0); nap(60); read(); std::string on; std::set<int> down; int cc = 0, bend = 0, pressure = 0, status = 0; std::vector<int> data;
+        for (const auto b : bytes)
+        {   // a device may leave out a status byte that stays the same
+            if (b >= 0xf8) continue; if (b >= 0x80) { status = b; data.clear(); continue; } data.push_back(b); const int kind = status & 0xf0, ch = status & 15; if (data.size() < (kind == 0xc0 || kind == 0xd0 ? 1u : 2u)) continue;
+            if (kind == 0x90 && data[1] > 0) { on += char('1' + ch); down.insert(ch * 128 + data[0]); } else if (kind == 0x80 || kind == 0x90) down.erase(ch * 128 + data[0]); else if (kind == 0xb0) ++cc; else if (kind == 0xe0) ++bend; else if (kind == 0xd0) ++pressure; data.clear();
+        }
+        CHECK(on.size() >= 7 && on.substr(0, 4) == "3535" && down.empty() && cc > 0 && bend > 0 && pressure > 0, "heard: " << on << ", " << down.size() << " hang, " << cc << " controllers, " << bend << " bends, " << pressure << " pressure"); std::cout << "as REAPER hears it (" << name << "): " << on << ", " << cc << " " << bend << " " << pressure << "\n";
+    }
+    snd_rawmidi_close(raw); H::testPort() = pretend;
+}
 #endif
 int main(int argc, char** argv)
 {
@@ -398,7 +420,7 @@ int main(int argc, char** argv)
     const auto wanted = [&](const char* g) { return only.isEmpty() || only == g; };
     if (wanted("a")) theHub(); if (wanted("b")) aPlayer(); if (wanted("c")) songs(); if (wanted("d")) learning(); if (wanted("e")) theButton(pictures); if (wanted("f")) theSwitch(pictures); if (wanted("g")) theMusic(); if (wanted("h")) theSettings(pictures); if (wanted("i")) pickedChannels(); if (wanted("k")) defaults(pictures);
    #if JUCE_LINUX
-    if (wanted("j")) theRealPort();
+    if (wanted("j")) { theRealPort(); theRawWay(); }
    #endif
     CHECK(opened == closed, "every port was closed: " << opened.load() << ", " << closed.load());
     if (failures == 0) std::cout << "PASS: MIDI CABLE\n"; return failures == 0 ? 0 : 1;
