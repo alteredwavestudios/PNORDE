@@ -19,6 +19,13 @@ JUCE contains small libraries of its own. The full list is in `JUCE.spdx.json` i
 
 VST is a registered trademark of Steinberg Media Technologies GmbH.
 
+## Windows MIDI Services
+
+`Windows.Devices.Midi2.dll` and `.pri`, Copyright (c) Microsoft Corporation, **MIT** licence (`third_party_licenses/Windows-MIDI-Services-MIT.txt`):
+<https://github.com/microsoft/MIDI>, package Windows.Devices.Midi2 0.99.107-preview.15, unchanged. Only in the Windows version, for the MIDI port of
+the PNORDE MIDI CABLE. It is a separate file beside PNORDE, and it is loaded only when you have switched the cable on in the settings. It can also set up MIDI over a network, so it
+contains network functions. PNORDE does not use them.
+
 ## Fonts
 
 All three are under the **SIL Open Font License 1.1**. They are built into PNORDE, unchanged and under their own names.

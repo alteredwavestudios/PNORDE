@@ -24,6 +24,7 @@
 #include <JuceHeader.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 #include "PnordeFonts.h"
 #include "PnordeProjectVersion.h"
 #include "PnordeStandalone.h"
@@ -92,6 +93,7 @@ public:
     {
         const auto test = testFolder();
         testing = test != juce::File();
+        if (testing) PolyrhythmMIDIEditor::settingsFileForTests = test.getChildFile("PNORDE.settings");      // never your own settings
         juce::PropertiesFile::Options options;
         options.applicationName = "PNORDE App";
         options.filenameSuffix = "settings";

@@ -1,3 +1,15 @@
+# Next version (not published yet)
+
+- **PNORDE MIDI CABLE**: PNORDE has a MIDI port of its own. A MACRO lane can move any knob of your DAW, in Ableton Live with Ctrl + M. No loopMIDI
+  and no Max for Live. Notes, pitch bend, aftertouch and controllers can go through it, too: you tick what. Every PNORDE has a channel of its own.
+  It is off until you switch it on in the cog menu. [How it works](docs/MIDI_SETUP.md#pnorde-midi-cable-any-knob-of-your-daw). Windows 11
+  25H2 or newer, and Linux; on an older Windows with loopMIDI. Its channel has a button of its own, right beside **MIDI OUT**.
+- **Your own defaults** (cog, *Preferences*): where every new PNORDE plays, its channel on the cable, and whether a new MACRO lane goes to the synth or
+  to the cable. Songs keep what they have.
+- **LEARN in a MACRO lane** is one click, one wiggle: the controller goes up and down once. Everything else is silent for that moment: notes, bends,
+  pressure and all other controllers, also from your keyboard. Your synth or DAW hears only the one number it should learn. Not caught? Click again.
+- **Fixed:** a new PNORDE that was not saved yet went back to your preferred columns, window size and theme each time you opened its window.
+
 # PNORDE 1.0 beta 2
 
 For Windows, and now for Linux, too.

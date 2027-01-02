@@ -99,7 +99,7 @@ void PolyrhythmMIDIEditor::placeFooter(const PnordeFooterGeometry::Layout& foote
 // Without EXPRESS (no chords) KEYS has both rows.
 void PolyrhythmMIDIEditor::placeKeys()
 {
-    const auto f = PnordeFooterGeometry::compute(getWidth(), getHeight(), hppdPlaced);
+    const auto f = PnordeFooterGeometry::compute(getWidth(), getHeight(), hppdPlaced, cablePlaced);
     const bool both = expressWanted();
     expressButton.setVisible(both);
     keysButton.setBounds(f.keys.x, f.keys.y, f.keys.w, both ? f.keys.h : f.express.bottom() - f.keys.y);

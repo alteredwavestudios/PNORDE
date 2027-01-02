@@ -173,6 +173,8 @@ int installNow(const PnordeInstall::Places& at)
     PnordeInstall::Payload load { resource(1), resource(2), resource(3), pnordeSha256, pnordeVersion, {}, {} };
     load.app = { { {}, resource(4), pnordeAppSha256 } };
     if (lv2) load.lv2 = { { L"PNORDE - Dream Sequencer.dll", resource(5), pnordeLv2Sha256 }, { L"manifest.ttl", resource(6), {} }, { L"dsp.ttl", resource(7), {} }, { L"ui.ttl", resource(8), {} } };
+    if (pnordePortSha256[0] != nullptr)                           // PNORDE MIDI CABLE has a MIDI port of its own
+        for (int i = 0; i < 3; ++i) load.port.push_back({ PnordeInstall::portFiles[i], resource(9 + i), pnordePortSha256[i] });
     PnordeInstall::Result result;
     for (;;)
     {

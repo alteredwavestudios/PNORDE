@@ -99,6 +99,7 @@ They share values only through `std::atomic`. If a file says "never used from th
 | Colours of the chords, the rainbow | `PnordeChordColour.h`; painted by `paintChordNotes()` in `PluginEditor.cpp` |
 | Beginning marker, Crop to this part | `PnordeLaneMarkers.inl`; what is played: `laneBegins` in `PluginProcessor.cpp` |
 | LEARN in a MACRO lane, the list of CC numbers | `PnordeLearn.h`, `PnordeSafeCC.h` |
+| PNORDE MIDI CABLE: macros to knobs of the DAW, and notes, bends, aftertouch, controllers | `PnordeCable.h`; its MIDI port on Windows: `midicable/PnordeMidiCable.cpp`, on Linux and Mac: `PnordeCableUnix.h`; the port is there before anything uses it: `keepCableReady()`; its channel beside MIDI OUT: `cableChannelMenu()`, `placeCableChannel()`; what a new PNORDE starts with: `applyUserPreferencesToNewInstance()` and PREFERENCES (`PnordePreferencesPanel`); the switch in the settings (off at first): `isOn()`, `setCableSwitch()`; the ticks: `Passes`, `cableSettingsMenu()`; the button of a lane and the help: `showCables()`, `cableMenu()`, `explainCable()` in `PluginEditor.cpp` |
 | Right-click on a step: CHANCE, PLAYS EVERY 2nd ... time, TIMING (early or late) | the window and the small signs in the steps: `PnordeCellWindow.inl`; the numbers: `PnordeRounds.h`, `PnordeNudge.h` |
 | ... every step of SEQ sits out: the pale steps, the plate, the warnings | `Whole` in `PnordeRounds.h`; `seqTogether()` in `PluginProcessor.cpp` |
 | The M of a lane | the box and the veil: `PnordeMuteButtons.inl`; what a muted lane does: look for `isLaneMuted` in `PluginProcessor.cpp` |
@@ -254,7 +255,7 @@ A song file, a preset, a MIDI file or a settings file can be damaged, or made by
 3. **A song that is broken as a whole is refused and kept**, never thrown away (`PnordeSongRescue.h`).
 4. **Files have a largest size** before they are read: songs and programs in `PnordeStateLimits.h`, presets in `PnordePresetFormat.h`, MIDI in `PnordeMidiExport.h`.
 5. **Lists check their own borders** while PNORDE runs (`PNORDE_HARDENED` in `CMakeLists.txt`). A mistake would stop the program instead of writing into other memory.
-6. **No internet.** `PnordeNoInternet.cpp` gives JUCE's network code a dead end. `Build-And-Test.ps1` stops with NETWORK LIBRARY FOUND when a network library comes back.
+6. **No internet.** `PnordeNoInternet.cpp` gives JUCE's network code a dead end. `Build-And-Test.ps1` stops with NETWORK LIBRARY FOUND when a network library comes back. (The one exception is a separate file: Microsoft's `Windows.Devices.Midi2.dll`, loaded only for the PNORDE MIDI CABLE. See THIRD_PARTY_NOTICES.md.)
 
 `-DPNORDE_ASAN=ON` makes a slow build that finds every access outside a list. Run `PnordeV1700SafetyTests` with it after bigger changes, in a build folder of its own, and never give that build to anybody. What was checked for v0.17.0: [audit/SECURITY_v0.17.0.md](audit/SECURITY_v0.17.0.md).
 
@@ -371,7 +372,9 @@ A **rope** ties a voice of one chord to a voice of the next. When both notes dif
 | `PnordeMess.h` | FCK MY SH*T UP: breaks a rhythm on purpose |
 | `PnordeChordColour.h` | which colour a chord has |
 | `PnordeAccess.h`, `PnordeAccessPanel.inl` | the switches of ACCESSIBILITY and their colours |
-| `PnordeLearn.h` | the wiggle that LEARN sends |
+| `PnordeCable.h` | PNORDE MIDI CABLE: one MIDI port for all PNORDEs of a DAW, a channel for each of them, what goes through it, and LEARN |
+| `PnordeCableUnix.h` | the MIDI port of the cable on Linux (ALSA) and Mac |
+| `PnordeLearn.h` | LEARN: one wiggle of one controller, and the gate that keeps everything else silent meanwhile |
 | `PnordeLaneShape.h` | waves, stairs and drum beats for the values of a lane |
 | `PnordeRhythmLine.h` | gives the hits of a rhythm their notes: a melody or a bass line |
 | `PnordePatternLibrary.h`, `PnordeFactoryPresets.h` | small ready-made patterns |
@@ -460,6 +463,7 @@ A **rope** ties a voice of one chord to a voice of the next. When both notes dif
 - `PnordeV2300ColourTests`: rolls with settings of their own, the BEGINNING marker, chord colours, names, LEARN, the window of a RATCHET step, FOLLOW, FIT TO GENRE, FCK MY SH*T UP (`--only a` ... `--only n`, `--pictures <folder>`).
 - Two versions can be compared: `PnordeV1100WindowTests --rhythms <file>` (what RHYTHM writes), `--make <folder> 400` with the older one, then `--hear <folder> <file>` with both (old NOTE REPEAT lanes), and `PnordeV2100LineTests --songs <file> 300` (COMPOSITION). The files must be equal.
 - `PnordeV2400SmoothTests`: the theme button, LEARN, hidden HPPD, movement, and the page in layers compared with the page drawn directly, point by point (`--only a` ... `--only h`, `--pictures <folder>`; `--processor yes`: everything as a Mac and Linux paint it). It turns the clock of the movement by hand: `PnordeMotion::testClock()`.
+- `PnordeBeta3CableTests`: the PNORDE MIDI CABLE with a pretend MIDI port: the hub, a playing PNORDE, songs, LEARN, the button, the switch, notes that must not hang, the settings, channels you pick yourself, the preferences for a new PNORDE (`--only a` ... `--only k`, `--pictures <folder>`). It never opens a real port, except group j, which exists only on Linux: the port of ALSA, heard by a second program.
 - `PnordeBeta2GraphicsTests`: AUTO on pretend computers (fast, slow, onboard graphics that show pictures too late), the old colours, every quality mode and the CRT screen in the window (`--only a` ... `--only e`). And what a Mac and Linux do: the page put together in one go must look as JUCE makes it (`f`), every quick shape, letter and background, too, also hundreds of random ones on top of each other (`g`), and the helper threads must not forget anything (`h`). `--pictures <folder>`.
 - `PnordeSpeed` measures how many pictures a second the window really shows, and what each costs. It opens a visible window, so it is not one of the tests: `bash scripts/build-mac.sh --speed`, or `build-linux.sh --speed`. It compares PNORDE's own way of drawing with JUCE's. On a Mac there are two ways to bring pictures to the screen, and `PnordeSpeedOldMac` is the same program with the other one.
 - `PnordeV2410WildTests`: the cog in the cell, ratchet cells above the darkness, the question and the wild rolls, chords under a bass line, and random songs in which players share keys (`--only a` ... `--only h`, `--pictures <folder>`).

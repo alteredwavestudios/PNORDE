@@ -41,6 +41,7 @@ foreach ($zipName in $packs.Keys) {
     New-Item -ItemType Directory -Path "$pack\Licences" | Out-Null
     foreach ($name in $packs[$zipName]) {
         Copy-Item -LiteralPath ($parts | Where-Object Name -eq $name).Bundle -Destination $pack -Recurse
+        if ($name -eq 'Program') { Get-PnordePort $build | ForEach-Object { Copy-Item -LiteralPath $_.File -Destination $pack } }      # PNORDE MIDI CABLE
     }
     # Every licence with the name of the thing it belongs to in front.
     foreach ($file in $licences) {

@@ -14,6 +14,7 @@
 //   * KEYS is higher than one row, EXPRESS under it is lower. Without EXPRESS (no chords) KEYS takes both rows.
 //   * In a narrow window (`stacked`) the four groups in the middle share the room, and the three switches of the playback
 //     and DIR have no place (w = 0): the menu of the cog has them.
+//   * withChannel (PNORDE MIDI CABLE is on): its channel stands between MIDI OUT and R. In a small window MIDI OUT gets narrower for it.
 //   * withHppd (switched on in SETTINGS): HPPD stands under the zoom, and the theme becomes a small button under the cog.
 // HOW TO CHANGE IT
 //   `least` and `best` say how wide the four groups are, in the narrowest and in a roomy window.
@@ -29,7 +30,7 @@ struct Rect { int x=0,y=0,w=0,h=0;
     int bottom()const noexcept{return y+h;}
 };
 struct Layout {
-    Rect midi,refresh,dim;                              // where the notes go, and how dark it is
+    Rect midi,channel,refresh,dim;                      // where the notes go (channel: w = 0 without the cable), and how dark it is
     Rect keys,express;                                  // your keyboard
     Rect pause,reset,withDaw,holdKey,stop;              // playing
     Rect generate;
@@ -42,7 +43,7 @@ inline int outerMargin(int w) noexcept
 { return std::clamp(static_cast<int>(std::lround(w*0.02f)),20,40); }
 constexpr int zoomW=116, settingsW=36, utilityW=zoomW+5+settingsW, helpW=30;
 constexpr int itemGap=5;
-inline Layout compute(int w,int h,bool withHppd=false) noexcept {
+inline Layout compute(int w,int h,bool withHppd=false,bool withChannel=false) noexcept {
     Layout o;
     const int m=outerMargin(w);
     const int bh=std::clamp(static_cast<int>(h*0.030f),23,30);
@@ -56,8 +57,9 @@ inline Layout compute(int w,int h,bool withHppd=false) noexcept {
     const int y2=y1+bh+rowGap;
 
     // Left. The words "MIDI OUT" are drawn in the 44 px beside the selector.
-    o.midi={m+46,y1,120,bh};
-    o.refresh={o.midi.right()+itemGap,y1,32,bh};
+    o.midi={m+46,y1,withChannel?std::clamp(w/13,88,120):120,bh};
+    if(withChannel) o.channel={o.midi.right()+3,y1,48,bh};
+    o.refresh={(withChannel?o.channel:o.midi).right()+(withChannel?3:itemGap),y1,32,bh};
     o.dim={o.midi.x,y2,o.refresh.right()-o.midi.x,bh};
     // Right: the credit.
     const int creditW=std::clamp(static_cast<int>(std::lround(w*0.15f)),130,240);

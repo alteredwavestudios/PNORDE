@@ -33,6 +33,10 @@ jobs:
         with:
           submodules: true
       - run: bash scripts/build-linux.sh --packages
+      # The MIDI port of the PNORDE MIDI CABLE needs the sequencer of ALSA. Where it cannot be had, that one test says SKIPPED.
+      - run: |
+          sudo apt-get install -y "linux-modules-extra-$(uname -r)" || true
+          sudo modprobe snd-seq && sudo chmod a+rw /dev/snd/seq || echo "no ALSA sequencer on this computer"
       - run: sudo apt-get install -y ccache
       - uses: actions/cache/restore@v4          # what the run before has built, so this one only builds what is new
         with:

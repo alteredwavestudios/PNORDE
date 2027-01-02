@@ -8,7 +8,8 @@
 ##>
 param(
     [string]$BuildFolder = 'build',
-    [string]$JucePath = ''
+    [string]$JucePath = '',
+    [string]$Midi2Path = ''      # the unpacked package Windows.Devices.Midi2: PNORDE MIDI CABLE gets a MIDI port of its own (docs/BUILDING.md)
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Tested.ps1')
@@ -21,11 +22,13 @@ $flags = @('-DPNORDE_BUILD_PROGRAM_STATE_TESTS=ON', '-DPNORDE_BUILD_NUMERICAL_TE
     '-DPNORDE_BUILD_DEVELOPER_TESTS=ON', '-DPNORDE_BUILD_V0628_TESTS=ON',
     '-DPNORDE_BUILD_V0629_TESTS=ON', '-DPNORDE_BUILD_EUCLIDEAN_TESTS=ON', '-DPNORDE_BUILD_V0636_TESTS=ON', '-DPNORDE_BUILD_V0638_TESTS=ON', '-DPNORDE_BUILD_V0640_SHORTCUT_TESTS=ON', '-DPNORDE_BUILD_V0641_HOVER_TESTS=ON', '-DPNORDE_BUILD_V0642_CHORD_TESTS=ON', '-DPNORDE_BUILD_V0643_CHORD_CLOCK_TESTS=ON', '-DPNORDE_BUILD_V0644_CHORD_TRANSFORM_TESTS=ON', '-DPNORDE_BUILD_V0645_CHORD_DUPLICATE_TESTS=ON', '-DPNORDE_BUILD_V0646_VISUAL_TESTS=ON', '-DPNORDE_BUILD_V0647_FULL_ORDER_TESTS=ON', '-DPNORDE_BUILD_V0648_CHORD_NAMING_TESTS=ON', '-DPNORDE_BUILD_V0649_JAZZ_TESTS=ON', '-DPNORDE_BUILD_V0700_CHORD_FOUNDATION_TESTS=ON', '-DPNORDE_BUILD_V0701_CHORD_BUILDER_TESTS=ON', '-DPNORDE_BUILD_V0702_COLUMN_TESTS=ON', '-DPNORDE_BUILD_V0703_PITCH_PRIORITY_TESTS=ON', '-DPNORDE_BUILD_V0704_JAZZ_TESTS=ON', '-DPNORDE_BUILD_V0705_VOICING_TESTS=ON', '-DPNORDE_BUILD_V0706_VOICING_TESTS=ON')
 if ($JucePath) { $flags += "-DPNORDE_JUCE_DIR=$JucePath" }
+$flags += "-DPNORDE_MIDI2=$($Midi2Path.Replace('\', '/'))"
 Write-Host '[1/3] Configure' -ForegroundColor Cyan
 & cmake -S $root -B $build -A x64 @flags
 if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
 # The three parts of PNORDE, and every test (a new test needs a line in tests\all-tests.txt).
 $plugins = @('PnordeDreamSequencer_VST3', 'PnordeDreamSequencer_LV2', 'PnordeDreamSequencer_Standalone')
+if ($Midi2Path) { $plugins += 'PnordeMidiCableFiles' }
 $targets = @(Get-Content -LiteralPath (Join-Path $root 'tests\all-tests.txt') | Where-Object { $_ -match '^Pnorde' } | ForEach-Object { ($_ -split ' ')[0] })
 Write-Host '[2/3] Build' -ForegroundColor Cyan
 & cmake --build $build --config Release --target @plugins @targets --parallel 4
@@ -74,6 +77,7 @@ foreach ($part in $parts) {
     $inside = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($part.Binary)).ToLowerInvariant()
     $network = @('wininet', 'ws2_32', 'wsock32', 'winhttp', 'urlmon', 'mswsock', 'dnsapi', 'webview2loader') | Where-Object {
         $inside.Contains("$_") -or $inside.Contains(($_.ToCharArray() -join "`0")) }
+    # (Microsoft's Windows.Devices.Midi2.dll has two of them inside. It is a file of its own, and only PNORDE MIDI CABLE loads it.)
     if ($network) { throw "NETWORK LIBRARY FOUND in $($part.Name): $($network -join ', ')" }
 }
 Write-Host 'PASS: no internet library in PNORDE' -ForegroundColor Green

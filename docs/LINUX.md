@@ -33,6 +33,10 @@ PNORDE with the MIDI input of your synth.
 **MIDI OUT** in PNORDE (bottom left), and as the MIDI input in your DAW. Without a DAW: start a synth first (for example Qsynth, or ZynAddSubFX), then choose it as
 **MIDI OUT**. In **SETUP** choose ALSA or JACK. With PipeWire both work.
 
+**PNORDE MIDI CABLE** is a MIDI port of PNORDE itself, for knobs and for notes. Switch it on with the cog; then your DAW has an input with that name.
+In REAPER: *Options → Preferences → MIDI Inputs*, and switch it on there. [How to use it](https://github.com/alteredwavestudios/PNORDE/blob/main/docs/MIDI_SETUP.md#pnorde-midi-cable-any-knob-of-your-daw).
+It needs the sequencer of ALSA, which nearly every Linux has. If it is missing: `sudo modprobe snd-seq`. A DAW from Flatpak may not see it.
+
 ## Good to know
 
 - Settings are in `~/.config/Altered Wave Studios/PNORDE`.

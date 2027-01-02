@@ -10,7 +10,7 @@
 //                         g THE MOUSE on the markers, CROP and its question
 //                         h COLOURS of the chords in every key and theme, the X of the CHORD lane
 //                         i NAMES of MACRO lanes, CC numbers
-//                         j LEARN: one controller wiggles, the others wait
+//                         j LEARN: one controller wiggles, everything else is silent until DONE
 //                         k THE WINDOW of one ratchet cell, UNLOCK
 //                         m FIT TO GENRE   n FCK MY SH*T UP
 //                         l FOLLOW: this window or my CHORD lane; REPLACE or KEEP the SEQUENCE
@@ -291,23 +291,80 @@ static void laneNames()
 }
 
 // ---- j ---------------------------------------------------------------------------------------------------------------
+// LEARN: from the click until DONE only one controller goes out. Before and after, everything is as it would have been.
 static void learning()
 {
+    using M = juce::MidiMessage;
     for (bool playing : { false, true }) for (int block : { 64, 480, 2048 }) for (int again : { 0, 1 })
     {
-        FakePlayHead head; P p; p.setPlayHead(&head); p.prepareToPlay(48000.0, block); plain(p); const int a = p.addOptionalLane(int(PnordeLane::Type::ccMacro)), b = p.addOptionalLane(int(PnordeLane::Type::ccMacro)), pan = p.addOptionalLane(int(PnordeLane::Type::pan)); p.setCustomCCNumber(a - 7, 85); p.setCustomCCNumber(b - 7, 21);
+        const auto where = juce::String(playing ? "playing" : "stopped") + ", blocks of " + juce::String(block) + (again ? ", two lanes" : "");
+        FakePlayHead head, head2; P p, q; p.setPlayHead(&head); p.prepareToPlay(48000.0, block); plain(p);
+        const int a = p.addOptionalLane(int(PnordeLane::Type::ccMacro)), b = p.addOptionalLane(int(PnordeLane::Type::ccMacro)), pan = p.addOptionalLane(int(PnordeLane::Type::pan));
+        p.setCustomCCNumber(a - 7, 85); p.setCustomCCNumber(b - 7, 21);
         for (int i = 0; i < 128; ++i) { p.setLaneValue(a, i, i * 7 % 100); p.setLaneValue(b, i, i * 13 % 100); p.setLaneValue(pan, i, i * 11 % 127); p.setLaneValue(6, i, i * 3 % 100); }
-        juce::AudioBuffer<float> audio(2, block); juce::MidiBuffer midi; head.info.setBpm(120.0); head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature { 4, 4 }); double beat = 0.0; int number = 0; std::map<int, int> last, plainLast; int own = 0, others = 0, notes = 0, low = 127, high = 0; bool seen = false;
-        const int blocks = int(48000 * 3.0 / block), press = int(48000 * 1.0 / block);
-        FakePlayHead head2; P q; q.setPlayHead(&head2); q.prepareToPlay(48000.0, block); open(q, songOf(p)); head2.info = head.info;
+        q.setPlayHead(&head2); q.prepareToPlay(48000.0, block); open(q, songOf(p));
+        head.info.setBpm(120.0); head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature { 4, 4 }); head2.info = head.info;
+        // state: the last value of every controller, pressure (500) and bend (501). down: keys that are down.
+        using State = std::map<int, int>; using Keys = std::map<int, int>;
+        const auto take = [](const M& x, State& s, Keys& k)
+        {
+            if (x.isController() && x.getControllerNumber() < 120) s[x.getControllerNumber()] = x.getControllerValue();
+            else if (x.isChannelPressure()) s[500] = x.getChannelPressureValue();
+            else if (x.isPitchWheel()) s[501] = x.getPitchWheelValue();
+            else if (x.isNoteOn()) ++k[x.getChannel() * 128 + x.getNoteNumber()];
+            else if (x.isNoteOff()) --k[x.getChannel() * 128 + x.getNoteNumber()];
+        };
+        State state, plainState; Keys down, plainDown; juce::AudioBuffer<float> audio(2, block); juce::MidiBuffer midi; double beat = 0.0;
+        const auto at = [block](double s) { return int(48000 * s / block); };
+        const int press = at(1.0), other = at(1.2), done = at(3.2), blocks = at(5.0), last = again ? other : press;      // one click, one wiggle
+        int own[2] {}, wrong = 0, later = 0, low = 127, high = 0, second = 0; juce::String what;
         for (int i = 0; i < blocks; ++i)
         {
-            if (i == press || (again && i == press + int(48000 * 0.4 / block))) p.sendLearn(a - 7); for (auto* h : { &head, &head2 }) { h->info.setIsPlaying(playing); h->info.setPpqPosition(beat); } midi.clear(); p.processBlock(audio, midi); const bool busy = p.isLearning(); seen = seen || busy;
-            for (const auto m : midi) { const auto x = m.getMessage(); if (x.isController() && x.getControllerNumber() < 120) last[x.getControllerNumber()] = x.getControllerValue(); if (x.isChannelPressure()) last[500] = x.getChannelPressureValue(); if (!busy || i == press) continue; if (x.isNoteOn()) ++notes; if (x.isController() && x.getControllerNumber() == 85) { ++own; low = std::min(low, x.getControllerValue()); high = std::max(high, x.getControllerValue()); } else if (x.isController() || x.isChannelPressure()) ++others; }
-            midi.clear(); q.processBlock(audio, midi); for (const auto m : midi) { const auto x = m.getMessage(); if (x.isController() && x.getControllerNumber() < 120) plainLast[x.getControllerNumber()] = x.getControllerValue(); if (x.isChannelPressure()) plainLast[500] = x.getChannelPressureValue(); } beat += block / 24000.0; ++number;
+            if (i == press) p.sendLearn(a - 7);
+            if (again && i == other) p.sendLearn(b - 7);
+            const int only = again && i >= other ? 21 : 85;
+            for (auto* h : { &head, &head2 }) { h->info.setIsPlaying(playing); h->info.setPpqPosition(beat); }
+            // your own keyboard is playing, too: a key, the wheel, a bend and pressure
+            const auto hands = [&] { midi.clear(); if (i % at(0.25) == 0) { const int n = i / at(0.25); midi.addEvent(M::noteOn(5, 40 + n % 7, 0.5f), 0); if (n > 0) midi.addEvent(M::noteOff(5, 40 + (n - 1) % 7), 0); midi.addEvent(M::controllerEvent(5, 1, n * 5 % 128), 1); midi.addEvent(M::pitchWheel(5, 8192 + n * 100), 2); midi.addEvent(M::aftertouchChange(5, 40, n), 3); } };
+            hands(); p.processBlock(audio, midi);
+            const bool quiet = p.learnSlot() >= 0; CHECK(!quiet || p.learnSlot() == (only == 21 ? b : a) - 7, where << ": which lane is lit");
+            if (i < press || i > last + at(0.5) + 2) CHECK(!quiet, where << ": dark, " << i * block / 48000.0); else if (i < last + at(0.45)) CHECK(quiet, where << ": lit, " << i * block / 48000.0);
+            for (const auto m : midi)
+            {
+                const auto x = m.getMessage(); take(x, state, down);
+                if (!quiet) { later += i > done && x.isNoteOn() ? 1 : 0; continue; }
+                if (x.isNoteOff()) { const int key = x.getChannel() * 128 + x.getNoteNumber(); if (down[key] < 0) { ++wrong; what << "an end without a note  "; } continue; }      // it was sounding before
+                if (x.isController() && x.getControllerNumber() == only) { const int v = x.getControllerValue(); ++own[only == 21]; low = std::min(low, v); high = std::max(high, v); second += v >= 115 ? 1 : 0; }
+                else { ++wrong; if (what.length() < 200) what << x.getDescription() << "  "; }
+            }
+            hands(); q.processBlock(audio, midi); for (const auto m : midi) take(m.getMessage(), plainState, plainDown); beat += block / 24000.0;
         }
-        const auto where = juce::String(playing ? "playing" : "stopped") + ", blocks of " + juce::String(block); CHECK(seen && !p.isLearning(), where << ": it wiggled and stopped"); CHECK(own >= 30 && low <= 12 && high >= 115, where << ": " << own << " values, " << low << ".." << high); CHECK(others == 0 || again == 1, where << ": " << others << " others moved meanwhile"); if (playing) { CHECK(notes > 2, where << ": the notes go on"); plainLast.erase(64); last.erase(64); /* opening a song lets the pedal go */ juce::String d; for (auto& [k, v] : plainLast) if (last[k] != v) d << k << ": " << last[k] << " not " << v << "  "; CHECK(last == plainLast, where << ": afterwards everything stands where it would: " << d); } else CHECK(last.size() == 1 && last[85] == p.getLaneValue(a, 0), where << ": back where it was");
+        CHECK(wrong == 0, where << ": " << wrong << " other messages: " << what);
+        CHECK(own[again] == 40 && (again == 0 || (own[0] >= 10 && own[0] < 30)) && low == 0 && high >= 120 && second <= 8, where << ": " << own[0] << " + " << own[1] << " values, " << low << ".." << high << ", up once: " << second);
+        CHECK(later > 2, where << ": afterwards there are notes again");
+        plainState.erase(64); state.erase(64);      // opening a song lets the pedal go
+        if (!playing) for (int cc : { 85, 21 }) if (cc == 85 || again) { CHECK(state[cc] == juce::roundToInt(p.getLaneValue(cc == 85 ? a : b, 0) * 1.27f), where << ": CC " << cc << " is back where it was"); state.erase(cc); plainState.erase(cc); }
+        juce::String d; for (auto& [k, v] : plainState) if (state[k] != v) d << k << ": " << state[k] << " not " << v << "  ";
+        CHECK(state == plainState, where << ": afterwards everything stands where it would: " << d);
+        for (auto& [k, n] : down) CHECK(n == plainDown[k], where << ": key " << k << " is down " << n << " times, not " << plainDown[k]);
     }
+    // It ends by itself: after one wiggle, when the lane goes, and for an export. Another number in the lane is learned at once, and another click starts again.
+    for (int way = 0; way < 5; ++way)
+    {
+        P p; p.prepareToPlay(48000.0, 2048); plain(p); const int a = p.addOptionalLane(int(PnordeLane::Type::ccMacro)); p.setCustomCCNumber(a - 7, 85);
+        juce::AudioBuffer<float> audio(2, 2048); juce::MidiBuffer midi; const auto go = [&](double s) { std::set<int> heard; for (int i = 0; i < int(s * 48000 / 2048); ++i) { midi.clear(); p.processBlock(audio, midi); for (const auto m : midi) if (m.getMessage().isController()) heard.insert(m.getMessage().getControllerNumber()); } return heard; };
+        p.sendLearn(a - 7); CHECK(p.isLearning(), "lit at once"); CHECK(go(0.2) == std::set<int>({ 85 }) && p.isLearning(), "it wiggles");
+        if (way == 0) { go(0.5); CHECK(!p.isLearning(), "once"); CHECK(go(3.0).empty(), "then it is silent"); p.sendLearn(a - 7); CHECK(go(0.2) == std::set<int>({ 85 }) && p.isLearning(), "and once more"); go(0.5); CHECK(!p.isLearning(), "again once"); }
+        if (way == 1) { p.removeOptionalLane(a); go(0.2); CHECK(!p.isLearning(), "the lane is gone"); }
+        if (way == 2) { p.setNonRealtime(true); go(0.2); CHECK(!p.isLearning(), "an export"); p.sendLearn(a - 7); go(0.2); CHECK(!p.isLearning(), "not in an export"); p.setNonRealtime(false); go(0.2); CHECK(!p.isLearning(), "and not afterwards"); }
+        if (way == 3) { p.setCustomCCNumber(a - 7, 22); go(0.1); CHECK(go(0.2) == std::set<int>({ 22 }) && p.isLearning(), "the new number"); p.stopLearn(); CHECK(!p.isLearning(), "dark at once"); go(0.2); CHECK(go(2.0).empty(), "silent again"); }
+        if (way == 4) { go(0.15); p.sendLearn(a - 7); go(0.35); CHECK(p.isLearning(), "clicked again: from the start"); go(0.3); CHECK(!p.isLearning(), "and then it ends"); }
+    }
+    // The button is lit while it wiggles. No audio here, so it stays lit; after three seconds it gives up.
+    Rig r(0); auto& p = r.p; const int a = p.addOptionalLane(int(PnordeLane::Type::ccMacro)), b = p.addOptionalLane(int(PnordeLane::Type::ccMacro)); auto& e = *r.editor; e.syncCCVisibility();
+    auto& one = e.learnCC[size_t(a - 7)]; auto& two = e.learnCC[size_t(b - 7)]; const auto says = [&](bool x, bool y) { e.animationTick(); CHECK(one.getToggleState() == x && two.getToggleState() == y && one.getButtonText() == "LEARN" && two.getButtonText() == "LEARN", int(one.getToggleState()) << " / " << int(two.getToggleState())); };
+    says(false, false); one.onClick(); says(true, false); two.onClick(); says(false, true); two.onClick(); says(false, true); p.stopLearn(); says(false, false);
+    one.onClick(); says(true, false); juce::Thread::sleep(3050); e.animationTick(); says(false, false); CHECK(!p.isLearning(), "nothing waits for later");
 }
 // ---- k ---------------------------------------------------------------------------------------------------------------
 static void press(PnordeRatchetCellPanel& w, const juce::String& text, int nth = 0)

@@ -104,7 +104,50 @@ Every **MACRO** lane sends one controller number (CC). A new PNORDE uses:
 You can choose another number in the header of the lane. MOD WHEEL (CC 1), EXPRESSION (CC 11), PAN (CC 10) and SUSTAIN (CC 64) have
 lanes of their own, and most synths understand them without any setup.
 
-The knobs of a synth don't know what CC 102 means until you tell them. There are two ways.
+The knobs of a synth don't know what CC 102 means until you tell them. There are three ways.
+
+### PNORDE MIDI CABLE: any knob of your DAW
+
+PNORDE has a MIDI cable of its own. With it a MACRO lane moves a knob through the MIDI mapping of your DAW. You need no other program.
+
+It is off at first. Click the cog, then **PNORDE MIDI CABLE...**, and switch it on. That counts for this computer and for every song.
+
+1. In the header of the MACRO lane click **TO: SYNTH** and choose **PNORDE MIDI CABLE**. Now this lane goes to the DAW, and no longer to the synth.
+2. Only once: let the cable in. In Ableton Live: *Settings → Link, Tempo & MIDI*, switch on **Remote** for the input PNORDE MIDI CABLE.
+3. Stop the song. In Live: **Ctrl + M**, then click the knob.
+4. Click **LEARN** in the lane of PNORDE. This MACRO wiggles once, and the knob has it. If not, click LEARN again. Then **Ctrl + M** in Live.
+
+**Why stop the song?** While Live is mapping, a knob takes the newest controller it hears. In a song that plays, that can be another MACRO.
+
+**Live does not show the input PNORDE MIDI CABLE?** The port is there as soon as the cable is switched on and a window of PNORDE was open. Wait five
+seconds, then close the Settings window of Live (not Live itself) and open it again. Still not there? Unplug a USB device for MIDI or sound and plug
+it in again: then Live looks for its ports once more.
+
+- A knob inside a plug-in: open the little triangle on its title bar in Live, click **Configure**, touch the knob, and map the slider that appears.
+- **Several PNORDEs** share the cable. Each has a MIDI channel of its own, so two of them can use the same CC number. PNORDE takes the next free
+  channel, and it is saved with your song. You can choose another one with the button **CH**, right beside **MIDI OUT**.
+- **Your own defaults:** cog → *Preferences*. There you choose where every new PNORDE plays (MIDI OUT), which channel it takes on the cable, and
+  whether a new MACRO lane goes to the synth or to the cable. Songs keep what they have.
+- **Before you export:** record the knob as automation first. An export does not listen to MIDI ports.
+- **Which computers?** Windows 11, version 25H2 or newer, and Linux (new, please tell us if it works for you). Nobody has tried it on a Mac yet. On an older
+  Windows start a [bridge](#3-the-bridge-a-virtual-midi-cable) such as loopMIDI, and choose it under *Port* in the same menu.
+
+### PNORDE MIDI CABLE: notes and everything else
+
+The cable can carry the music, too. Cog → **PNORDE MIDI CABLE...**, and tick what goes through it: MACRO lanes, notes, pitch bend, aftertouch,
+controllers, or EVERYTHING. What is ticked goes **only** through the cable, the rest goes to the DAW as always. So nothing is played twice.
+*MIDI OUT → PNORDE MIDI CABLE* is the same as EVERYTHING. PNORDE still follows your DAW: its tempo, PLAY, STOP and loops.
+
+1. In Live: *Settings → Link, Tempo & MIDI*, switch on **Track** for the input PNORDE MIDI CABLE.
+2. On the track of your synth: **MIDI From** = PNORDE MIDI CABLE, and below it the channel of this PNORDE. **Monitor** = In.
+3. On the track of PNORDE itself, **MIDI From** must not be *All Ins*. Else PNORDE hears itself.
+
+- **Several synths from one PNORDE:** add a MIDI CHANNEL lane. A step with a number goes to exactly that channel, **D** to the channel of this
+  PNORDE. Make a track for each synth, all with MIDI From = PNORDE MIDI CABLE, each with its own channel. The CHANNEL of the bass and of the
+  chords works the same way. A MACRO lane on the cable always stays on the channel of this PNORDE, so the knob you mapped keeps moving.
+- With **OUT: MPE** every note has a channel of its own. Choose *All Channels* then. A MIDI CHANNEL lane does nothing here.
+- **An export** does not listen to MIDI ports. Record the notes into a clip first, or drag them out of PNORDE.
+- In most songs you don't need this: Live can take the notes straight from the track of PNORDE ([part 1](#ableton-live)).
 
 ### The best way: a CC mapper
 
@@ -139,8 +182,10 @@ you can set how far the knob turns, and it is saved with your song. We recommend
 
 Many synths have it: right-click a knob → *MIDI learn*.
 1. Do that in your synth.
-2. Click **LEARN** in the header of the MACRO lane. PNORDE sends a short wiggle on just this one number.
-3. The synth remembers it. Done.
+2. Click **LEARN** in the header of the MACRO lane. This one number wiggles once, up and down. Everything else is silent for that moment.
+3. The synth has the knob? Good. If not, click LEARN again.
+
+It works best while the song is stopped: a synth that goes on listening could take another number from the music.
 
 ## 3. The bridge: a virtual MIDI cable
 
@@ -151,7 +196,7 @@ every DAW that takes no MIDI from a plug-in. With the VST3 in the DAWs above you
 |---|---|---|
 | Windows | **loopMIDI** (free, by Tobias Erichsen) | Start it, click **+**, and let it run. Microsoft is making one of its own for Windows 11: [MIDI Loopback](https://microsoft.github.io/MIDI/tools/midiloopbacksetup/) (still a preview) |
 | Mac | **IAC Driver** | It is already there. Open *Audio MIDI Setup* → *Window → Show MIDI Studio*, double-click *IAC Driver* and tick *Device is online* |
-| Linux | **Midi Through**, or JACK | It is already there |
+| Linux | **Midi Through**, or JACK | It is already there. The plug-in and the app also have a cable of their own: [PNORDE MIDI CABLE](#pnorde-midi-cable-any-knob-of-your-daw) |
 
 1. In PNORDE: **MIDI OUT** (bottom left) = that cable. This works in the app and in the plug-in. The notes then go into the cable, and no longer
    to the DAW directly.
@@ -159,7 +204,7 @@ every DAW that takes no MIDI from a plug-in. With the VST3 in the DAWs above you
    **Remote** if knobs should follow a CC). Choose it as the input of the track with your synth, and switch monitoring on.
 3. The plug-in keeps the time of your DAW by itself. The app has its own: set the same tempo in both.
 
-Now the MIDI mapping of the DAW works, too: start it, click a knob, click **LEARN** in the MACRO lane.
+Now the MIDI mapping of the DAW works, too: start it, click a knob, click **LEARN** in the MACRO lane, and stop the mapping. Do it while the song is stopped.
 
 > Don't tick the cable under *Active MIDI inputs* in SETUP of the app. The notes would come straight back into PNORDE.
 
@@ -184,7 +229,10 @@ Now the MIDI mapping of the DAW works, too: start it, click a knob, click **LEAR
 | PNORDE says STOPPED | Press play in the DAW. Or switch **WITH DAW** off and use the play button in PNORDE. In the app: SETUP → is a sound card chosen? It keeps the time. |
 | Notes, but no knob moves | Same CC number in the lane and in the mapper? Is the mapper **in front of** the synth? Is the M (mute) of the lane off? |
 | Several knobs move at once | The synth has an old MIDI learn for that number. Delete it, or choose another number in the lane. |
-| Every knob gets linked to the wrong lane | Use the **LEARN** button. It keeps the other lanes quiet for a moment. |
+| A lane says CABLE OFF | The song uses the PNORDE MIDI CABLE, but it is switched off on this computer. The MACRO is silent until you click the button and switch it on, or choose SYNTH. |
+| A lane says NO PORT | Rest the mouse on the button: it says why. Most often another program has the port (the PNORDE app beside your DAW), or Windows is too old. |
+| A lane on the cable moves nothing | In Live: is **Remote** on for the input PNORDE MIDI CABLE? Is the lane muted? |
+| Every knob gets linked to the wrong lane | Stop the song, then use the **LEARN** button: only this one controller wiggles. Switch the learning off before you press play. |
 | Slides sound out of tune | The bend range of the synth must be the same as **BEND RANGE** in PNORDE. |
 
 ## Where this comes from

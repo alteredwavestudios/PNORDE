@@ -3855,7 +3855,7 @@ private:
 class PnordePreferencesPanel final : public juce::Component
 {
 public:
-    PnordePreferencesPanel(juce::PropertiesFile& prefs,
+    PnordePreferencesPanel(juce::PropertiesFile& prefs, const juce::Array<juce::MidiDeviceInfo>& ports, bool program,
                            std::function<void()> changed,
                            std::function<void(int, const juce::KeyPress&)> setBinding)
         : settings(prefs), onChanged(std::move(changed)), onBinding(std::move(setBinding))
@@ -3880,6 +3880,8 @@ public:
         addSwitch(sheetMusic, "Sheet music instead of chord diagrams", "sheetMusic", false);        // v0.20.0
         addSwitch(chordColours, "Every chord in its own colour (CHORD lane)", "chordColours", true);   // v0.23.0
         addSwitch(numerals, "Chords as Roman numerals: ii7 instead of Dm7", "romanNumerals", false);   // v0.25.0
+        addSwitch(cable, "PNORDE MIDI CABLE: to knobs and synths in your DAW", "cableOn", false);
+        cable.onClick = [this, save = cable.onClick] { save(); followCable(); };
         auto select = [this](juce::ComboBox& c, const juce::String& property)
         {
             c.onChange = [this, &c, property]
@@ -3898,6 +3900,32 @@ public:
         for (int i = 0; i < themeCount; ++i) theme.addItem(themes[i].name, i + 2);
         theme.setSelectedId(PnordeLimits::preferredTheme.keep(settings.getIntValue("defaultTheme", 1)), juce::dontSendNotification);
         select(theme, "defaultTheme");
+        // Where a new PNORDE plays: 1 = the DAW, 2 = PNORDE MIDI CABLE, then the MIDI ports of this computer.
+        midiOut.addItem("HOST / DAW", 1);
+        midiOut.addItem(PnordeCable::portName(), 2);
+        portIds = { juce::String(), PnordeCable::portName() };
+        for (const auto& d : ports) if (d.name != PnordeCable::portName()) { portIds.add(d.identifier); midiOut.addItem(d.name, portIds.size()); }
+        const auto liked = settings.getValue("defaultMidiOut");
+        if (!portIds.contains(liked)) { portIds.add(liked); midiOut.addItem(settings.getValue("defaultMidiOutName", "A MIDI port") + "   (not connected)", portIds.size()); }
+        midiOut.setSelectedId(portIds.indexOf(liked) + 1, juce::dontSendNotification);
+        midiOut.setEnabled(!program);
+        midiOut.setTooltip(program ? "This program remembers the MIDI OUT you chose last." : "Where the notes of every new PNORDE go. Songs keep their own.");
+        midiOut.onChange = [this]
+        {
+            settings.reload(); settings.setValue("defaultMidiOut", portIds[midiOut.getSelectedId() - 1]); settings.setValue("defaultMidiOutName", midiOut.getText()); settings.saveIfNeeded();
+            if (onChanged) onChanged();
+        };
+        addAndMakeVisible(midiOut);
+        cableChannel.addItem("The next free one", 1);
+        for (int c = 1; c <= PnordeCable::channels; ++c) cableChannel.addItem("Channel " + juce::String(c), c + 1);
+        cableChannel.setSelectedId(PnordeLimits::preferredCableChannel.keep(settings.getIntValue("defaultCableChannel", 0)) + 1, juce::dontSendNotification);
+        cableChannel.onChange = [this] { settings.reload(); settings.setValue("defaultCableChannel", cableChannel.getSelectedId() - 1); settings.saveIfNeeded(); if (onChanged) onChanged(); };
+        addAndMakeVisible(cableChannel);
+        macroWay.addItem("The synth", 1);
+        macroWay.addItem(PnordeCable::portName(), 2);
+        macroWay.setSelectedId(PnordeLimits::preferredMacroWay.keep(settings.getIntValue("defaultMacroWay", 1)), juce::dontSendNotification);
+        select(macroWay, "defaultMacroWay");
+        followCable();
         for (int i = 0; i < PnordeHppd::modeCount; ++i) hppd.addItem(PnordeHppd::modeName(i), i + 1);
         hppd.setSelectedId(PnordeLimits::preferredVibes.keep(settings.getIntValue("defaultHppdMode", 5)), juce::dontSendNotification);
         select(hppd, "defaultHppdMode");
@@ -3973,11 +4001,15 @@ public:
         theme.setBounds(268, 173, 218, 26);
         hppd.setBounds(268, 207, 218, 26);
         fps.setBounds(268, 241, 218, 26);
-        interfaceSize.setBounds(268, 308 - less, 218, 26);
-        leftHanded.setBounds(24, 340 - less, 465, 27);
-        sheetMusic.setBounds(24, 368 - less, 465, 27);
-        chordColours.setBounds(24, 396 - less, 465, 27);
-        numerals.setBounds(24, 424 - less, 465, 27);
+        midiOut.setBounds(268, 275 - less, 218, 26);
+        cableChannel.setBounds(268, 309 - less, 218, 26);
+        macroWay.setBounds(268, 343 - less, 218, 26);
+        interfaceSize.setBounds(268, 308 + more, 218, 26);
+        leftHanded.setBounds(24, 340 + more, 465, 27);
+        sheetMusic.setBounds(24, 368 + more, 465, 27);
+        chordColours.setBounds(24, 396 + more, 465, 27);
+        numerals.setBounds(24, 424 + more, 465, 27);
+        cable.setBounds(24, 452 + more, 465, 27);
         numbers.setBounds(24, 305 + here, 465, 27);
         altPages.setBounds(24, 338 + here, 465, 27);
         altPainting.setBounds(24, 371 + here, 465, 27);
@@ -4007,17 +4039,31 @@ public:
             PnordeText::draw(g, "HPPD picture",24,207,235,26,juce::Justification::centredLeft);
             PnordeText::draw(g, "HPPD frame rate",24,241,235,26,juce::Justification::centredLeft);
         }
+        PnordeText::draw(g, "MIDI OUT",24,275 - less,235,26,juce::Justification::centredLeft);
+        g.setColour(juce::Colours::white.withAlpha(cable.getToggleState() ? 1.0f : 0.45f));
+        PnordeText::draw(g, "Channel on PNORDE MIDI CABLE",24,309 - less,240,26,juce::Justification::centredLeft);
+        PnordeText::draw(g, "New MACRO lanes (CC) go to",24,343 - less,235,26,juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xff81e0d5));
-        PnordeText::draw(g, "THIS COMPUTER (at once, in every song)",24,283 - less,475,18,juce::Justification::centredLeft);
+        PnordeText::draw(g, "THIS COMPUTER (at once, in every song)",24,283 + more,475,18,juce::Justification::centredLeft);
         PnordeText::draw(g, "KEYBOARD / MOUSE (active when PNORDE editor has focus)",24,283 + here,475,18,juce::Justification::centredLeft);
         g.setColour(juce::Colours::white);
-        PnordeText::draw(g, "Interface size",24,308 - less,235,26,juce::Justification::centredLeft);
+        PnordeText::draw(g, "Interface size",24,308 + more,235,26,juce::Justification::centredLeft);
         for (int i = 0; i < PnordeUserPreferences::shortcutCount; ++i)
             PnordeText::draw(g, PnordeUserPreferences::actionName(i),24,457 + here + 45 * i,245,28,juce::Justification::centredLeft);
         g.setFont(PnordeFonts::ui(10.5f, false));
         PnordeText::draw(g, "Click a shortcut to record a new key. Press Esc to cancel recording.",24,968 + here,470,22,juce::Justification::centredLeft);
     }
 private:
+    // The cable's two choices only count while the cable is on.
+    void followCable()
+    {
+        const bool on = cable.getToggleState();
+        midiOut.setItemEnabled(2, on || midiOut.getSelectedId() == 2);
+        for (auto* c : { &cableChannel, &macroWay }) c->setEnabled(on);
+        cableChannel.setTooltip(on ? "Every new PNORDE takes this channel on the cable. With THE NEXT FREE ONE, several PNORDEs never get into each other's way." : "First switch on PNORDE MIDI CABLE, below.");
+        macroWay.setTooltip(on ? "Where a MACRO lane goes when you add it. You can change it on the lane at any time." : "First switch on PNORDE MIDI CABLE, below.");
+        repaint();
+    }
     void updateBindings()
     {
         for (int i = 0; i < PnordeUserPreferences::shortcutCount; ++i)
@@ -4030,9 +4076,11 @@ private:
     std::function<void()> onChanged;
     std::function<void(int, const juce::KeyPress&)> onBinding;
     const int less = PnordeSecrets::hppd() ? 0 : 68;     // v0.24.0: the two lines about HPPD are hidden
-    const int here = 176 - less;                         // room for the part THIS COMPUTER (v0.19.0)
-    juce::ToggleButton numbers, altPages, altPainting, defaultChordScale, autoSaveChordClose, leftHanded, sheetMusic, chordColours, numerals;
-    juce::ComboBox steps, window, theme, hppd, fps, interfaceSize;
+    const int more = 102 - less;                         // the three lines about MIDI, for what is below them
+    const int here = 204 + more;                         // room for the part THIS COMPUTER (v0.19.0)
+    juce::ToggleButton numbers, altPages, altPainting, defaultChordScale, autoSaveChordClose, leftHanded, sheetMusic, chordColours, numerals, cable;
+    juce::ComboBox steps, window, theme, hppd, fps, interfaceSize, midiOut, cableChannel, macroWay;
+    juce::StringArray portIds;                           // what the lines of MIDI OUT stand for
     std::array<std::unique_ptr<PnordeCaptureButton>, PnordeUserPreferences::shortcutCount> shortcuts;
     juce::TextButton reset;
 };
@@ -4171,6 +4219,9 @@ PolyrhythmMIDIEditor::PolyrhythmMIDIEditor(PolyrhythmMIDIProcessor& p)
                     PnordeLayout::maxWidth, PnordeLayout::maxHeight);
     // Unlocked width: extra room outside the fixed grid reveals more HPPD.
     initialisePresetDirectory(); // Also owns global keyboard/visual defaults.
+    PnordeCable::switchState().store(presetPreferences != nullptr && presetPreferences->getBoolValue("cableOn", false) ? 1 : 0);
+    processor.keepCableReady();
+    cablePlaced = PnordeCable::isOn();
     applyUserPreferencesToNewInstance();
     const int initialWidth = juce::jlimit(PnordeLayout::minWidth, PnordeLayout::maxWidth,
                                           processor.getEditorWidth());
@@ -4408,6 +4459,7 @@ PolyrhythmMIDIEditor::PolyrhythmMIDIEditor(PolyrhythmMIDIProcessor& p)
                 return;
             }
             startRatchetLane(row);                                                      // v0.22.0: only when it became one
+            startMacroLane(row);
             finishEdit();
             laneTypeSelect[slot].setSelectedId(desired + 1, juce::dontSendNotification);
             // Reuse existing vertical values; discard vibrato's horizontal
@@ -4446,8 +4498,20 @@ PolyrhythmMIDIEditor::PolyrhythmMIDIEditor(PolyrhythmMIDIProcessor& p)
         select.setColour(juce::ComboBox::textColourId, ink);
         scrollContent.addAndMakeVisible(select);
         learnCC[slot].setButtonText("LEARN");              // v0.23.0
-        learnCC[slot].onClick = [this, slot] { processor.sendLearn(slot); learningSlot = slot; learnCC[slot].setButtonText("SENDING"); learnCC[slot].setToggleState(true, juce::dontSendNotification); };
+        learnCC[slot].onClick = [this, slot]
+        {
+            if (processor.isOnCable(slot) && !PnordeCable::isOn()) { cableCC[slot].onClick(); return; }      // it cannot learn: offer the switch
+            processor.sendLearn(slot);                         // one wiggle for every click
+            learnClicked = juce::Time::getMillisecondCounter();
+            showLearning();
+        };
         scrollContent.addChildComponent(learnCC[slot]);
+        cableCC[slot].onClick = [this, slot]
+        {
+            const juce::Component::SafePointer<PolyrhythmMIDIEditor> safe(this);
+            cableMenu(slot).showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&cableCC[slot]), [safe, slot](int id) { if (safe != nullptr && id > 0) safe->cableChosen(slot, id); });
+        };
+        scrollContent.addChildComponent(cableCC[slot]);
         auto& labelEditor = ccLabelEditors[slot];
         labelEditor.onDirectionMenu = [this,slot] { showLaneDirectionMenu(slot+7); };
         // Updated by refreshMacroPlaceholders() using the visible Macro ordinal.
@@ -4785,9 +4849,17 @@ PolyrhythmMIDIEditor::PolyrhythmMIDIEditor(PolyrhythmMIDIProcessor& p)
     addAndMakeVisible(midiOutputSelect);
     midiOutputSelect.onChange = [this]
     {
+        if (const int id = midiOutputSelect.getSelectedId(); id >= 999)
+        {   // no port of its own: the list shows again where the notes go
+            refreshMidiOutputMenu();
+            showCableSettings();
+            return;
+        }
         const int index = midiOutputSelect.getSelectedId() - 1;
         if (!juce::isPositiveAndBelow(index, midiOutputIds.size())) return;
-        const auto error = processor.setMidiOutputIdentifier(midiOutputIds[index]);
+        const bool toCable = midiOutputIds[index] == PnordeCable::portName(), fromCable = processor.getMidiOutputIdentifier() == PnordeCable::portName();
+        if (toCable != fromCable) cableChosen(-1, 10);                              // the same as EVERYTHING in the settings of the cable
+        const auto error = toCable ? juce::String() : processor.setMidiOutputIdentifier(midiOutputIds[index]);
         if (error.isNotEmpty())
         {
             juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
@@ -4796,6 +4868,16 @@ PolyrhythmMIDIEditor::PolyrhythmMIDIEditor(PolyrhythmMIDIProcessor& p)
         }
         else if (PnordeStandalone::portChosen) PnordeStandalone::portChosen(midiOutputIds[index]);        // v1.0.0: for the next start of the program
     };
+    // The channel on the cable. It is only here while the cable is on.
+    cableChannelButton.onClick = [this]
+    {
+        const juce::Component::SafePointer<PolyrhythmMIDIEditor> safe(this);
+        auto menu = cableChannelMenu(100);
+        openMenu(menu, juce::PopupMenu::Options().withTargetComponent(&cableChannelButton), [safe](int id)
+        { if (safe != nullptr && id > 0) safe->cableChosen(-1, id); });
+    };
+    addChildComponent(cableChannelButton);
+    cableChannelButton.setVisible(cablePlaced);
     refreshMidiOutputs.setButtonText({});
     refreshMidiOutputs.onClick = [this] { refreshMidiOutputMenu(); };
     addAndMakeVisible(refreshMidiOutputs);
@@ -4914,7 +4996,7 @@ void PolyrhythmMIDIEditor::showAddLaneMenu(int afterLaneRow)
                 if (id < 1 || id > PnordeLane::typeCount) return;
                 safe->beginEdit();
                 const int row = safe->processor.addOptionalLane(id - 1);
-                if (row >= 0) safe->startRatchetLane(row);
+                if (row >= 0) { safe->startRatchetLane(row); safe->startMacroLane(row); }
                 if (row >= 0 && afterLaneRow >= 0)
                     safe->processor.moveVisualLaneAfter(row, afterLaneRow);
                 safe->finishEdit();
@@ -5110,6 +5192,12 @@ void PolyrhythmMIDIEditor::paintRatchetHits(juce::Graphics& g, juce::Rectangle<f
         g.setColour(shade.interpolatedWith(juce::Colours::white, 0.85f * flash).withAlpha(juce::jmax(shade.getFloatAlpha(), flash))); g.fillRect(bar);
         g.setColour(shade);
     }
+}
+// A new MACRO lane goes to the synth, or at once to PNORDE MIDI CABLE: PREFERENCES.
+void PolyrhythmMIDIEditor::startMacroLane(int row)
+{   // the cable must be on, or the new lane would be silent
+    if (isLaneType(row, PnordeLane::Type::ccMacro) && PnordeCable::isOn() && presetPreferences != nullptr && PnordeLimits::preferredMacroWay.keep(presetPreferences->getIntValue("defaultMacroWay", 1)) == 2)
+        processor.setOnCable(row - 7, true);
 }
 // A new RATCHET lane is empty and as fast as SEQ: one cell for each of its steps.
 void PolyrhythmMIDIEditor::startRatchetLane(int row)
@@ -5323,6 +5411,12 @@ juce::Rectangle<float> PolyrhythmMIDIEditor::markerBox(int row) const
     return {markerX(row) - 16.0f, rowTop(row) + getHeight() * 0.015f,
             32.0f, getHeight() * 0.050f};
 }
+// What the list of MIDI OUT says about the cable. When this changes, the list is made again.
+juce::String PolyrhythmMIDIEditor::cableKey() const
+{
+    return !PnordeCable::isOn() ? "off " + processor.getMidiOutputIdentifier()
+                                : "on " + juce::String(processor.getCableChannel()) + (processor.isCableChannelPicked() ? "! " : " ") + (processor.getTooltipsEnabled() ? "? " : " ") + processor.getMidiOutputIdentifier();
+}
 // Look for MIDI ports again (R in the footer).
 void PolyrhythmMIDIEditor::refreshMidiOutputMenu()
 {
@@ -5332,14 +5426,50 @@ void PolyrhythmMIDIEditor::refreshMidiOutputMenu()
     midiOutputSelect.addItem(processor.runsAlone() ? "NO PORT" : "HOST / DAW", 1);
     midiOutputIds.add(juce::String());
     int selected = 1;
+    cableInMidiOut = cableKey();
+    if (PnordeCable::isOn())
+    {
+        midiOutputIds.add(PnordeCable::portName());
+        midiOutputSelect.addItem(PnordeCable::portName(), 2);
+        if (previous == PnordeCable::portName()) selected = 2;
+    }
     for (const auto& device : processor.getAvailableMidiOutputs())
     {
+        if (device.name == PnordeCable::portName()) continue;      // that is the same one, seen from outside
         midiOutputIds.add(device.identifier);
         const int id = midiOutputIds.size();
         midiOutputSelect.addItem(device.name, id);
         if (device.identifier == previous) selected = id;
     }
+    if (PnordeCable::isOn())
+    {   // the channel has its own button beside this list
+        midiOutputSelect.addSeparator();
+        midiOutputSelect.addItem("What goes through the cable...", 999);
+    }
     midiOutputSelect.setSelectedId(selected, juce::dontSendNotification);
+    const int mine = processor.getCableChannel();
+    cableChannelButton.setButtonText("CH " + (mine > 0 ? juce::String(mine) : juce::String("-")));
+    cableChannelButton.setTooltip(!processor.getTooltipsEnabled() ? juce::String()
+        : mine > 0 ? "The channel of this PNORDE on PNORDE MIDI CABLE. Choose the same one in your DAW. Click to change it."
+                   : "PNORDE MIDI CABLE: nothing of this PNORDE goes through it yet. Then it takes the next free channel, or the one you choose here.");
+}
+// The channels of the cable, for a menu.
+juce::PopupMenu PolyrhythmMIDIEditor::cableChannelMenu(int first)
+{
+    juce::PopupMenu channels;
+    const bool picked = processor.isCableChannelPicked();
+    channels.addItem(first, "The next free one", true, !picked);
+    channels.addSeparator();
+    for (int c = 1; c <= PnordeCable::channels; ++c)
+        channels.addItem(first + c, "Channel " + juce::String(c) + (processor.othersOnCableChannel(c) > 0 ? "   (another PNORDE is here)" : ""), true, picked && c == processor.getCableChannel());
+    return channels;
+}
+// The cable was switched on or off: the footer makes room for its channel, or takes it away.
+void PolyrhythmMIDIEditor::placeCableChannel()
+{
+    cablePlaced = PnordeCable::isOn();
+    cableChannelButton.setVisible(cablePlaced);
+    resized(); repaint();
 }
 
 // v0.7.9 credit lockup. Type sizes follow a golden-ratio modular scale:
@@ -5416,10 +5546,11 @@ void PolyrhythmMIDIEditor::resized()
         popupOverlay->setBounds(getLocalBounds());
         popupOverlay->toFront(false);
     }
-    const auto footer = PnordeFooterGeometry::compute(w, h, hppdPlaced);
+    const auto footer = PnordeFooterGeometry::compute(w, h, hppdPlaced, cablePlaced);
     auto place=[](juce::Component& c, const PnordeFooterGeometry::Rect& r)
     { c.setBounds(r.x,r.y,r.w,r.h); };
     place(midiOutputSelect,footer.midi);
+    place(cableChannelButton,footer.channel);
     place(refreshMidiOutputs,footer.refresh);
     {
         placeFooter(footer);                                 // v0.25.1: PnordeFooter.inl
@@ -5476,6 +5607,7 @@ void PolyrhythmMIDIEditor::resized()
             laneTypeSelect[slot].setBounds(selectX, selectY, 126, selectH);
             ccSelect[slot].setBounds(selectX + 132, selectY, 82, selectH);
             learnCC[slot].setBounds(selectX + 220, selectY, 74, selectH);
+            cableCC[slot].setBounds(selectX + 300, selectY, 104, selectH);
             if (row == processor.getMutateRow()) placeMutateControls(selectX, selectY, selectH);
         }
         laneNameEditors[row].setFont(laneLabelFont(h * (row < 7 ? 0.018f : 0.015f)));
@@ -6988,6 +7120,7 @@ void PolyrhythmMIDIEditor::paintDimmer(juce::Graphics& g)
                 protectControl(laneTypeSelect[slot]);
                 protectControl(ccSelect[slot]);
                 protectControl(learnCC[slot]);
+                protectControl(cableCC[slot]);
                 if (isMutate(row)) for (auto* c : std::initializer_list<const juce::Component*> { &mutateWhich, &mutateLockButton, &mutateReroll, &mutateBack }) protectControl(*c);
                 // Preserve native Macro editing/caret visibility. The
                 // editor's text must not be drawn a second time.
@@ -9153,6 +9286,179 @@ void PolyrhythmMIDIEditor::mouseDoubleClick(const juce::MouseEvent& e)
         }
     }
 }
+// ---- PNORDE MIDI CABLE -----------------------------------------------------------------
+// The button of every MACRO lane: SYNTH, or the cable and the channel of this PNORDE. Cheap: it only changes what is new.
+void PolyrhythmMIDIEditor::showCables()
+{
+    const auto trouble = cableProblem();
+    for (int slot = 0; slot < optionalLanes; ++slot)
+    {
+        auto& b = cableCC[static_cast<size_t>(slot)];
+        b.setVisible(learnCC[static_cast<size_t>(slot)].isVisible() && cableShown(slot));      // all windows follow the switch
+        if (!b.isVisible()) continue;
+        const bool on = processor.isOnCable(slot);
+        b.setButtonText(on && !PnordeCable::isOn() ? juce::String("CABLE OFF") : !on ? juce::String("TO: SYNTH") : trouble.isNotEmpty() ? juce::String("NO PORT") : "CABLE " + juce::String(processor.getCableChannel()));
+        b.setToggleState(on, juce::dontSendNotification);
+        if (!processor.getTooltipsEnabled()) b.setTooltip({});
+        else b.setTooltip(!on ? juce::String("Where this MACRO goes. SYNTH: along with the notes. PNORDE MIDI CABLE: to any knob of your DAW that you link with its MIDI mapping.")
+                              : trouble.isNotEmpty() ? trouble
+                              : "This MACRO moves a knob of your DAW: port " + juce::String(PnordeCable::portName()) + ", channel " + juce::String(processor.getCableChannel()) + ". Click for help, or to send it to the synth again.");
+    }
+    // MIDI OUT has the cable in its list while it is switched on, and shows it while everything goes through it.
+    const auto key = cableKey();
+    if (key != cableInMidiOut) refreshMidiOutputMenu();
+    if (PnordeCable::isOn() != cablePlaced) placeCableChannel();
+}
+// Why PNORDE MIDI CABLE has no port, or "".
+juce::String PolyrhythmMIDIEditor::cableProblem() const
+{
+    if (!PnordeCable::isOn()) return "PNORDE MIDI CABLE is switched off on this computer, so a MACRO that is set to it is silent. Switch it on in the cog menu, or send the MACRO to the synth.";
+    switch (processor.getCableAnswer())
+    {
+        case PnordeCable::works: case PnordeCable::opening: case PnordeCable::switchedOff: return {};
+        case PnordeCable::usedElsewhere: return "Another program on this computer has the PNORDE MIDI CABLE (the PNORDE program beside your DAW, for example). Close it, and the cable is here within a few seconds.";
+        case PnordeCable::noCable: return "The MIDI cable \"" + processor.getCablePort() + "\" is not there. Start it, or choose another PORT (cog, PNORDE MIDI CABLE).";
+        case PnordeCable::notPossible: case PnordeCable::notThere:
+           #if JUCE_LINUX
+            return "This Linux has no ALSA sequencer (the module snd-seq), so PNORDE cannot make a MIDI port.";
+           #else
+            return "A port of its own needs Windows 11, version 25H2 or newer. Another virtual MIDI cable works, too (" PNORDE_CABLE "): choose it under PORT (cog, PNORDE MIDI CABLE).";
+           #endif
+        default: return "The PNORDE MIDI CABLE could not be opened. PNORDE tries again every few seconds.";
+    }
+}
+// The menu of that button. The numbers: see cableChosen().
+juce::PopupMenu PolyrhythmMIDIEditor::cableMenu(int slot)
+{
+    const bool on = processor.isOnCable(slot);
+    juce::PopupMenu menu;
+    if (!PnordeCable::isOn()) { menu.addItem(6, "SWITCH THE PNORDE MIDI CABLE ON   (for this computer)"); menu.addSeparator(); }
+    menu.addSectionHeader("WHERE DOES THIS MACRO GO?");
+    menu.addItem(1, "SYNTH      along with the notes", true, !on);
+    menu.addItem(2, "PNORDE MIDI CABLE      to any knob of your DAW", true, on);
+    menu.addSeparator();
+    menu.addItem(5, "HOW DO I LINK A KNOB?");
+    menu.addItem(9, "CABLE SETTINGS...");
+    return menu;
+}
+// The settings of the cable: cog, PNORDE MIDI CABLE. What is ticked goes through the cable and not to the DAW.
+juce::PopupMenu PolyrhythmMIDIEditor::cableSettingsMenu()
+{
+    const bool on = PnordeCable::isOn();
+    juce::PopupMenu menu, port;
+    menu.addItem(7, "PNORDE MIDI CABLE IS ON   (for this computer)", true, on);
+    if (!on) return menu;                                        // one thing to click, nothing to puzzle over
+    if (cableProblem().isNotEmpty()) menu.addItem(16, "NO PORT RIGHT NOW. WHY?");
+    menu.addSectionHeader("WHAT GOES THROUGH IT, NOT TO THE DAW");
+    const int what = processor.getCablePasses();
+    const auto [macros, there] = macrosOnCable();
+    const bool along = (what & PnordeCable::controllers) != 0;      // then they go there anyway
+    menu.addItem(15, "MACRO lanes" + (macros == 0 ? juce::String("   (this song has none)") : !along && there > 0 && there < macros ? "   (" + juce::String(there) + " of " + juce::String(macros) + ")" : juce::String()), macros > 0 && !along, macros > 0 && (along || there == macros));
+    menu.addItem(11, "Notes", true, (what & PnordeCable::notes) != 0);
+    menu.addItem(12, "Pitch bend", true, (what & PnordeCable::bends) != 0);
+    menu.addItem(13, "Aftertouch", true, (what & PnordeCable::pressure) != 0);
+    menu.addItem(14, "Controllers   (mod wheel, pedal, every MACRO)", true, along);
+    menu.addItem(10, "EVERYTHING", true, what == PnordeCable::everything);
+    menu.addSeparator();
+    const int mine = processor.getCableChannel();
+    menu.addSubMenu("Channel of this PNORDE" + (mine > 0 ? ": " + juce::String(mine) : juce::String()), cableChannelMenu(100));
+    const auto other = processor.getCablePort();
+    cablePorts.clear();
+    port.addItem(3, juce::String(PnordeCable::portName()) + "   (made by PNORDE)", true, other.isEmpty());
+    port.addSeparator();
+    for (const auto& d : processor.getAvailableMidiOutputs())
+        if (d.name != PnordeCable::portName()) { cablePorts.add(d.name); port.addItem(199 + cablePorts.size(), d.name, true, d.name == other); }
+    menu.addSubMenu("Port", port);
+    menu.addSeparator();
+    menu.addItem(5, "How do I link a knob?");
+    menu.addItem(8, "How do I play a synth through it?");
+    return menu;
+}
+// How many MACRO lanes there are, and how many of them are on the cable.
+std::pair<int, int> PolyrhythmMIDIEditor::macrosOnCable() const
+{
+    int macros = 0, there = 0;
+    for (int row = 7; row < 7 + processor.getCustomCCCount(); ++row)
+        if (isLaneType(row, PnordeLane::Type::ccMacro)) { ++macros; there += processor.isOnCable(row - 7) ? 1 : 0; }
+    return { macros, there };
+}
+// Opens them. After a tick the menu comes back, so you can go on ticking.
+void PolyrhythmMIDIEditor::showCableSettings()
+{
+    const juce::Component::SafePointer<PolyrhythmMIDIEditor> safe(this);
+    auto menu = cableSettingsMenu();
+    openMenu(menu, juce::PopupMenu::Options().withTargetComponent(&settingsButton), [safe](int id)
+    {
+        if (safe == nullptr || id <= 0) return;
+        safe->cableChosen(-1, id);
+        if (((id >= 10 && id <= 15) || id == 7) && PnordeCable::isOn() && !safe->noticeOpen()) safe->showCableSettings();
+    });
+}
+// The switch in the settings. Off: the port closes, and the lanes lose their button. The songs keep what they have.
+void PolyrhythmMIDIEditor::setCableSwitch(bool on)
+{
+    if (!on && processor.cableLearnSlot() >= 0) processor.stopLearn();
+    saveUserPreference("cableOn", on);
+    PnordeCable::switchState().store(on ? 1 : 0);
+    processor.keepCableReady();                                  // the DAW finds the port at once
+    showLearning(); applyTooltips(); repaint();
+}
+// What was clicked in one of the two menus. slot: the MACRO lane, or -1.
+void PolyrhythmMIDIEditor::cableChosen(int slot, int id)
+{
+    // The first time on this computer PNORDE says how it is done in the DAW.
+    const auto firstTime = [this](const char* name)
+    {
+        if (presetPreferences == nullptr || presetPreferences->getBoolValue(name, false)) return false;
+        saveUserPreference(name, true);
+        return true;
+    };
+    if ((id == 1 || id == 2) && slot >= 0)
+    {
+        if (processor.isOnCable(slot) == (id == 2)) return;
+        beginEdit(); processor.setOnCable(slot, id == 2); finishEdit();
+        if (id == 2 && firstTime("cableSeen")) explainCable();
+    }
+    else if (id == 3) { processor.setCablePort({}); processor.tellHostSongChanged(); }
+    else if (id == 5) explainCable();
+    else if (id == 6) setCableSwitch(true);
+    else if (id == 7) setCableSwitch(!PnordeCable::isOn());
+    else if (id == 8) explainCableMusic();
+    else if (id == 9) showCableSettings();
+    else if (id == 16)
+        explainNoPort();
+    else if (id == 15)
+    {   // all of them, or none
+        const auto [macros, there] = macrosOnCable();
+        beginEdit();
+        for (int row = 7; row < 7 + processor.getCustomCCCount(); ++row)
+            if (isLaneType(row, PnordeLane::Type::ccMacro)) processor.setOnCable(row - 7, there < macros);
+        finishEdit();
+        if (there < macros && firstTime("cableSeen")) explainCable();
+    }
+    else if (id >= 10 && id <= 14)
+    {
+        const int before = processor.getCablePasses();
+        const int all = PnordeCable::everything;
+        processor.setCablePasses(id == 10 ? (before == all ? 0 : all) : before ^ (1 << (id - 11)));
+        processor.tellHostSongChanged();
+        if ((processor.getCablePasses() & ~before & PnordeCable::notes) != 0 && firstTime("cableMusicSeen")) explainCableMusic();
+    }
+    else if (id >= 200 && id - 200 < cablePorts.size()) { processor.setCablePort(cablePorts[id - 200]); processor.tellHostSongChanged(); }
+    else if (id >= 100 && id <= 100 + PnordeCable::channels) { processor.setCableChannel(id - 100); processor.tellHostSongChanged(); }
+    showCables(); showLearning(); repaint();
+}
+// LEARN of the MACRO lanes: it is lit while its controller wiggles.
+void PolyrhythmMIDIEditor::showLearning()
+{
+    learningSlot = processor.learnSlot();
+    showCables();
+    for (int slot = 0; slot < optionalLanes; ++slot)
+    {
+        auto& b = learnCC[static_cast<size_t>(slot)];
+        b.setToggleState(slot == learningSlot, juce::dontSendNotification);
+    }
+}
 // WHAT HAPPENS HERE: MESSAGE THREAD TIMER: UI/message-thread work is deliberately separated from processBlock. Program restoration may take milliseconds; do not run it on the audio callback.
 void PolyrhythmMIDIEditor::animationTick()
 {
@@ -9160,8 +9466,9 @@ void PolyrhythmMIDIEditor::animationTick()
     lookForChanges();      // v0.19.0
     if (accessSeen != PnordeAccess::revision()) applyAccess();          // v0.23.1: changed here or in another PNORDE. A hidden window, too
     if (ratchetCell != nullptr && (!rowVisible(ratchetCellRow) || !isRatchet(ratchetCellRow))) { ratchetCell.reset(); repaint(); }
-    if (learningSlot >= 0 && !processor.isLearning())      // v0.23.0: the wiggle is over
-    { learnCC[static_cast<size_t>(learningSlot)].setButtonText("LEARN"); learnCC[static_cast<size_t>(learningSlot)].setToggleState(false, juce::dontSendNotification); learningSlot = -1; }
+    showCables();
+    if (learningSlot >= 0 && juce::Time::getMillisecondCounter() - learnClicked > 3000) processor.stopLearn();      // the DAW's audio is off, so nothing went out: not much later, when nobody expects it
+    if (learningSlot != processor.learnSlot()) showLearning();      // v0.23.0: it ended by itself, or this window was closed in between
     refreshChordFader();   // v0.20.0: BOTH may have been switched on in COMPOSITION or by a program change
     if (uiCost.tick(wantedHz))
     {   // twice a second: tell HPPD how busy the UI thread is (drives AUTO quality). Pictures that come late count like a busy thread
@@ -9798,6 +10105,7 @@ void PolyrhythmMIDIEditor::syncCCVisibility()
                                                  juce::dontSendNotification);
             ccSelect[slot].setVisible(visible && macro);
             learnCC[slot].setVisible(visible && macro);
+            cableCC[slot].setVisible(visible && macro && cableShown(slot));
             ccLabelEditors[slot].setVisible(false);
         }
     }
@@ -9847,7 +10155,7 @@ void PolyrhythmMIDIEditor::applyTooltips()
     {
         ccLabelEditors[slot].setTooltip(hint("Rename CC Macro. Enter saves; Escape cancels."));
         ccSelect[slot].setTooltip(hint("The MIDI controller number this lane sends. All of these are free in the MIDI standard."));
-        learnCC[slot].setTooltip(hint("For MIDI LEARN: tell your synth to learn a knob, then click here. This sends a short wiggle of only this controller."));
+        learnCC[slot].setTooltip(hint("Wiggles this controller once. First let your synth or DAW listen (its MIDI LEARN), then click here. It did not catch it? Click again. Best while the song is stopped: then nothing else can take the knob. ") + (!processor.getTooltipsEnabled() ? juce::String() : PnordeCable::isOn() ? juce::String("For a knob of your DAW instead, click TO: SYNTH and choose PNORDE MIDI CABLE.") : juce::String("For a knob of your DAW instead, switch PNORDE MIDI CABLE on in the cog menu.")));
         laneTypeSelect[slot].setTooltip(hint("Change this lane's MIDI function. Existing step values are preserved."));
         deleteCC[slot].setTooltip(hint("Remove this optional lane."));
         deleteChord.setTooltip(hint("Hide the CHORD lane. Its chords are kept: + LANE brings them back."));
@@ -10235,6 +10543,7 @@ void PolyrhythmMIDIEditor::showSettingsMenu()
     menu.addItem(7, "Sheet music instead of chord diagrams", true, PnordeSheetMusic::on());      // v0.20.0
     menu.addItem(8, "Every chord in its own colour", true, PnordeChordColour::on());            // v0.23.0
     menu.addItem(10, "Chords as Roman numerals  (ii7 for Dm7)", true, PnordeNumerals::on());     // v0.25.0
+    menu.addItem(17, "PNORDE MIDI CABLE...   (to knobs and synths in your DAW)", true, PnordeCable::isOn());
     menu.addSeparator();
     menu.addItem(4, "Show me around...");
     menu.addItem(3, "Help: mouse + keyboard...");
@@ -10260,6 +10569,7 @@ void PolyrhythmMIDIEditor::showSettingsMenu()
             if (result == 14) safe->showPresetFolderMenu();
             if (result == 9) safe->showAccessPanel();
             if (result == 16) safe->setCrt(!PnordeGraphics::crt());
+            if (result == 17) safe->showCableSettings();
             if (result >= 500 && result < 500 + PnordeGraphics::modeCount) safe->setGraphics(result - 500);
             if (result >= 1000) { safe->saveUserPreference("interfaceSize", result - 1000); safe->applyInterfaceSize(); }
         });
@@ -10585,6 +10895,48 @@ void PolyrhythmMIDIEditor::tellAboutBridge()
                { "OR USE A BRIDGE", "The IAC Driver is a MIDI cable inside your Mac. Switch it on in Audio MIDI Setup, choose it here at MIDI OUT, and choose it in Live as the MIDI input of your synth." } };
     pnordeShowNotice(*this, themes[themeIndex], std::move(m));
 }
+// Three steps. It comes by itself once on every computer.
+void PolyrhythmMIDIEditor::explainCable()
+{
+    const bool live = liveForTests || juce::PluginHostType().isAbletonLive();
+    const auto cable = processor.getCablePort();
+    const auto port = cable.isEmpty() ? juce::String(PnordeCable::portName()) : cable;
+    PnordeMessage m;
+    m.good = true;
+    m.title = "PNORDE MIDI CABLE: MOVE ANY KNOB";
+    m.text = "This MACRO now moves a knob of your DAW instead of the synth.";
+    m.ways = { { "ONCE: LET IT IN", live ? "In Live: Settings, Link, Tempo & MIDI. Switch on REMOTE for the input " + port + ". Leave TRACK off."
+                                            : "In the MIDI settings of your DAW, switch on the input " + port + " for remote control. It should not play notes." },
+               { "CLICK THE KNOB", live ? "Stop the song. In Live: " PNORDE_CTRL " + M, then click the knob." : "Stop the song, start the MIDI mapping of your DAW and click the knob." },
+               { "CLICK LEARN IN THE LANE", juce::String("This MACRO wiggles once, and the knob has it. If not, click again. Then ") + (live ? PNORDE_CTRL " + M ends the mapping." : "end the mapping.") },
+               { "BEFORE YOU EXPORT", "Record the knob as automation first. An export does not listen to MIDI ports." } };
+    pnordeShowNotice(*this, themes[themeIndex], std::move(m));
+}
+void PolyrhythmMIDIEditor::explainNoPort()
+{
+    PnordeMessage m;
+    m.title = "THE CABLE HAS NO PORT";
+    m.text = cableProblem() + " Until then your notes go to the DAW as usual.";
+    pnordeShowNotice(*this, themes[themeIndex], std::move(m));
+}
+// The same for notes: how a synth in the DAW gets them.
+void PolyrhythmMIDIEditor::explainCableMusic()
+{
+    const bool live = liveForTests || juce::PluginHostType().isAbletonLive();
+    const auto other = processor.getCablePort();
+    const auto port = other.isEmpty() ? juce::String(PnordeCable::portName()) : other;
+    const auto channel = processor.getOutputMode() == PnordeTuningOutput::mpe ? juce::String("All Channels") : "Ch. " + juce::String(juce::jmax(1, processor.getCableChannel()));
+    PnordeMessage m;
+    m.good = true;
+    m.title = "PNORDE MIDI CABLE: PLAY A SYNTH";
+    m.text = "What you tick goes through the cable, and no longer straight to the DAW. So nothing plays twice.";
+    m.ways = { { "ONCE: LET IT IN", live ? "In Live: Settings, Link, Tempo & MIDI. Switch on TRACK for the input " + port + "."
+                                         : "In the MIDI settings of your DAW, switch on the input " + port + "." },
+               { "ON THE TRACK OF YOUR SYNTH", live ? "MIDI From: " + port + ", " + channel + ". Monitor: In." : "Choose " + port + ", " + channel + " as its MIDI input." },
+               { "NOT ON THE TRACK OF PNORDE", live ? "There, MIDI From must not be All Ins. Else PNORDE hears itself." : "PNORDE must not listen to this input itself." },
+               { "BEFORE YOU EXPORT", "An export does not listen to MIDI ports. Record the notes into a clip first, or drag them out of PNORDE." } };
+    pnordeShowNotice(*this, themes[themeIndex], std::move(m));
+}
 // The big one: this song could not be read. It stays until you decide, or until your DAW loads another song.
 // fileFailed = START NEW could not write its file.
 void PolyrhythmMIDIEditor::showSongWarning(bool fileFailed)
@@ -10878,7 +11230,7 @@ void PolyrhythmMIDIEditor::refreshShortcutHints()
 // A brand new instance starts with the size, theme and picture the user likes. Songs keep their own.
 void PolyrhythmMIDIEditor::applyUserPreferencesToNewInstance()
 {
-    if (!presetPreferences || processor.hasRestoredProjectState()) return;
+    if (!presetPreferences || !processor.opensForTheFirstTime()) return;
     const int columns = PnordeLimits::columns.keep(presetPreferences->getIntValue("defaultVisibleColumns", 16));
     processor.setVisibleColumns(PnordeUIViewport::clampedColumns(columns));
     const int size = PnordeLimits::preferredWindow.keep(presetPreferences->getIntValue("defaultWindowSize", 1));
@@ -10893,6 +11245,10 @@ void PolyrhythmMIDIEditor::applyUserPreferencesToNewInstance()
     processor.setHppdFps(PnordeLimits::picturesPerSecond.keep(presetPreferences->getIntValue("defaultHppdFps", 12)));
     // HPPD remains disabled until explicitly enabled, even if a default
     // *mode* was chosen. Never unexpectedly start intensive animations.
+    // Where it plays. The program without a DAW remembers its own port. A port that is not there today: the DAW.
+    if (const int channel = PnordeLimits::preferredCableChannel.keep(presetPreferences->getIntValue("defaultCableChannel", 0)); channel > 0 && PnordeCable::isOn()) processor.setCableChannel(channel);
+    if (const auto out = presetPreferences->getValue("defaultMidiOut"); out.isNotEmpty() && !processor.runsAlone() && (out != PnordeCable::portName() || PnordeCable::isOn()))
+        (void) processor.setMidiOutputIdentifier(out);
 }
 // ---- INTERFACE SIZE (v0.19.0, PnordeInterfaceSize.h) ----------------------------
 // A plug-in window is one component, and everything is inside it. So one transform makes all of it bigger
@@ -10956,7 +11312,7 @@ void PolyrhythmMIDIEditor::openPreferencesPanel()
 {
     if (!presetPreferences) return;
     auto safe = juce::Component::SafePointer<PolyrhythmMIDIEditor>(this);
-    auto panel = std::make_unique<PnordePreferencesPanel>(*presetPreferences,
+    auto panel = std::make_unique<PnordePreferencesPanel>(*presetPreferences, processor.getAvailableMidiOutputs(), processor.runsAlone(),
         [safe]
         {
             if (safe == nullptr) return;
@@ -10966,6 +11322,7 @@ void PolyrhythmMIDIEditor::openPreferencesPanel()
             PnordeSheetMusic::on() = safe->presetPreferences->getBoolValue("sheetMusic", false);
             PnordeChordColour::on() = safe->presetPreferences->getBoolValue("chordColours", true);
             PnordeNumerals::on() = safe->presetPreferences->getBoolValue("romanNumerals", false);
+            if (const bool on = safe->presetPreferences->getBoolValue("cableOn", false); on != PnordeCable::isOn()) safe->setCableSwitch(on);
             safe->repaint();
         },
         [safe](int index, const juce::KeyPress& key)
@@ -10981,8 +11338,8 @@ void PolyrhythmMIDIEditor::openPreferencesPanel()
     openContainedPanel(std::move(contents), anchor);
 }
 
-// Find the preset folder, or make it.
-void PolyrhythmMIDIEditor::initialisePresetDirectory()
+// PNORDE.settings of this computer. Nothing is written here.
+std::unique_ptr<juce::PropertiesFile> PolyrhythmMIDIEditor::openSettings()
 {
     juce::PropertiesFile::Options options;
     options.applicationName = "PNORDE";
@@ -10995,8 +11352,20 @@ void PolyrhythmMIDIEditor::initialisePresetDirectory()
     options.osxLibrarySubFolder = "Application Support";
     options.storageFormat = juce::PropertiesFile::StorageFormat::storeAsXML;
     // Test programs set their own file, so they never touch the settings on this computer.
-    presetPreferences = settingsFileForTests == juce::File() ? std::make_unique<juce::PropertiesFile>(options)
-                                                             : std::make_unique<juce::PropertiesFile>(settingsFileForTests, options);
+    return settingsFileForTests == juce::File() ? std::make_unique<juce::PropertiesFile>(options)
+                                                : std::make_unique<juce::PropertiesFile>(settingsFileForTests, options);
+}
+// For a song that opens without a window: is PNORDE MIDI CABLE on? Later every window reads it again.
+void PolyrhythmMIDIEditor::readCableSwitch()
+{
+    if (PnordeCable::switchState().load() >= 0) return;
+    PnordeCable::switchState().store(openSettings()->getBoolValue("cableOn", false) ? 1 : 0);
+}
+
+// Find the preset folder, or make it.
+void PolyrhythmMIDIEditor::initialisePresetDirectory()
+{
+    presetPreferences = openSettings();
     const auto saved = presetPreferences->getValue("presetDirectory");
     presetDirectory = defaultPresetDirectory();
     if (saved.isNotEmpty() && juce::File::isAbsolutePath(saved))
@@ -13052,6 +13421,8 @@ void PolyrhythmMIDIEditor::applyTheme()
                 { juce::ComboBox::arrowColourId, t.ink }, { juce::ComboBox::outlineColourId, t.ink.withAlpha(dark ? 0.60f : 0.33f) } });
         paint(learnCC[slot], { { juce::TextButton::buttonColourId, controlBg }, { juce::TextButton::textColourOffId, t.ink },
             { juce::TextButton::buttonOnColourId, t.teal }, { juce::TextButton::textColourOnId, PnordeStyle::readableOn(t.teal, juce::Colours::white) } });
+        paint(cableCC[slot], { { juce::TextButton::buttonColourId, controlBg }, { juce::TextButton::textColourOffId, t.ink },
+            { juce::TextButton::buttonOnColourId, t.coral }, { juce::TextButton::textColourOnId, PnordeStyle::readableOn(t.coral, juce::Colours::white) } });
         deleteCC[slot].setColour(juce::TextButton::buttonColourId, controlBg);
         deleteCC[slot].setColour(juce::TextButton::textColourOffId, dark ? t.ink : t.coral);
         auto& editor = ccLabelEditors[slot];
@@ -13124,6 +13495,7 @@ void PolyrhythmMIDIEditor::applyTheme()
     midiOutputSelect.setColour(juce::ComboBox::textColourId, t.ink);
     midiOutputSelect.setColour(juce::ComboBox::arrowColourId, t.ink);
     midiOutputSelect.setColour(juce::ComboBox::outlineColourId, t.teal);
+    for (const int id : { juce::TextButton::buttonColourId, juce::TextButton::textColourOffId }) cableChannelButton.setColour(id, savePresetButton.findColour(id));
     // v0.7.9: R matches every other footer button (it was a solid teal block).
     refreshMidiOutputs.setColour(juce::TextButton::buttonColourId,
         savePresetButton.findColour(juce::TextButton::buttonColourId));

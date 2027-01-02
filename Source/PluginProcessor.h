@@ -56,6 +56,7 @@
 #include "PnordeBeatFinder.h"          // v1.0 beta: LV2 does not tell the beat
 #include "PnordeChordFollow.h"
 #include "PnordeLearn.h"
+#include "PnordeCable.h"
 #include <vector>
 
 class PolyrhythmMIDIProcessor : public juce::AudioProcessor, private juce::Timer
@@ -747,6 +748,20 @@ public:
     void setMacroChannel(int slot, int channel) noexcept;
     int getCustomCCNumber(int slot) const noexcept;
     void setCustomCCNumber(int slot, int number) noexcept;
+    // ---- PNORDE MIDI CABLE (PnordeCable.h): this MACRO lane moves a knob of the DAW and no longer the synth. For the window, not for the audio thread.
+    bool isOnCable(int slot) const noexcept { return slot >= 0 && slot < optionalCount && onCable[static_cast<size_t>(slot)].load(std::memory_order_relaxed); }
+    void setOnCable(int slot, bool on);
+    int getCablePasses() const noexcept { return cablePasses.load(std::memory_order_relaxed); }      // PnordeCable::Passes: what else goes through it, and not to the DAW
+    void setCablePasses(int what);
+    int getCableChannel() const noexcept;                  // 1 to 16; 0 = this PNORDE has none yet
+    bool isCableChannelPicked() const noexcept { return cablePicked.load(); }
+    void setCableChannel(int channel);                     // you choose it; 0 = the next free one again
+    int othersOnCableChannel(int channel) const;
+    int getCableAnswer() const;                            // PnordeCable::Answer: what became of the port
+    void setCablePort(const juce::String& name);          // "" = PNORDE's own port
+    void keepCableReady();                                   // the switch is on: the port is there before anything uses it
+    juce::String getCablePort() const;
+    int cableLearnSlot() const;                            // the lane that learns through the port, or -1
     void removeCustomCC(int slot) noexcept;
     void moveLane(int from, int to) noexcept;                          // v0.25.0: everything that belongs to an optional lane
     // 0..100 = percentage of lane clock duration; -1 = older AUTO ramp.
@@ -906,9 +921,14 @@ public:
     void hearNotes(const int* notes, int count, int velocity = 84, double seconds = 1.1) noexcept;
     // v0.13.0 PREVIEW: a whole progression with its strum, also while the DAW stands still
     // (PnordeHearLoop.h). While it plays, PNORDE's own notes are silent.
-    // v0.23.0 LEARN (PnordeLearn.h): a short wiggle on the CC number of this MACRO slot, also while the DAW stands still.
-    void sendLearn(int slot) noexcept { if (slot >= 0 && slot < optionalCount) learnWanted.store(slot, std::memory_order_release); }
-    bool isLearning() const noexcept { return learnWanted.load(std::memory_order_relaxed) >= 0 || learningNow.load(std::memory_order_relaxed); }
+    // v0.23.0 LEARN (PnordeLearn.h): only the CC number of this MACRO slot goes out, once up and down, also while the DAW stands still.
+    // Then it ends by itself. Called again: it starts again. stopLearn() ends it earlier.
+    // A lane on PNORDE MIDI CABLE learns through its port: only there everything else is silent, the music goes on.
+    void sendLearn(int slot);
+    void stopLearn();
+    // Which slot is learning? -1 = none. The window asks for it, also when it was closed in between.
+    int learnSlot() const { if (const int hot = cableLearnSlot(); hot >= 0) return hot; const int next = learnWanted.load(std::memory_order_acquire); return next >= 0 ? next : next == PnordeLearn::stopIt ? -1 : learningNow.load(std::memory_order_relaxed); }
+    bool isLearning() const { return learnSlot() >= 0; }
     PnordeHearLoop::Player& preview() noexcept { return hearLoop; }
     double previewBpm() const noexcept;                       // the tempo it plays at
     bool isHostPlaying() const noexcept
@@ -933,6 +953,8 @@ public:
     { visibleColumns.store(PnordeLimits::columns.keep(columns), std::memory_order_relaxed); }
     bool hasRestoredProjectState() const noexcept
     { return restoredProjectState.load(std::memory_order_relaxed); }
+    // Is this the first window of a brand new PNORDE? Only then it gets the preferences of this computer, never a second time.
+    bool opensForTheFirstTime() noexcept { return !windowSeen.exchange(true) && !hasRestoredProjectState(); }
 
     void setEditorSize(int width, int height) noexcept
     {
@@ -1199,7 +1221,7 @@ private:
     std::atomic<double> hostClockUpdateMs { 0.0 };
 
     std::atomic<int> visibleColumns { 0 };
-    std::atomic<bool> restoredProjectState { false };
+    std::atomic<bool> restoredProjectState { false }, windowSeen { false };
     std::atomic<int> editorWidth { 1720 };
     std::atomic<int> editorHeight { 1080 };
 
@@ -1276,9 +1298,23 @@ private:
     std::array<std::atomic<int>, maxCustomCC> macroTypes {};
     std::array<std::atomic<int>, maxCustomCC> macroChannels {};
     std::array<std::atomic<int>, optionalCount> customCCNumbers {};
+    // PNORDE MIDI CABLE. cableLine is what the audio thread uses; once it is there it stays until this PNORDE goes.
+    std::array<std::atomic<bool>, optionalCount> onCable {};
+    std::shared_ptr<PnordeCable::Hub> cableHub;
+    std::atomic<PnordeCable::Line*> cableLine { nullptr };
+    std::atomic<int> cableChannel { 0 }, cableLearns { -1 };     // the channel in the song; the slot that learns
+    std::atomic<bool> cablePicked { false }, cableFromHost { false };
+    std::atomic<int> cablePasses { 0 };
+    int cablePassesNow = 0;                                  // audio thread: where things go right now
+    int cableSwapNow = 0;                                    // audio thread: the channel that changes places with the usual one (playPiece), 0 = none
+    bool cableChanges = false;                               // audio thread: the old way is being made quiet
+    juce::String cablePortName;                                   // cableLock
+    mutable juce::CriticalSection cableLock;
+    void joinCable();
     PnordeLearn::Wiggle learn;                               // audio thread only
     std::atomic<int> learnWanted { -1 };
-    std::atomic<bool> learningNow { false };
+    std::atomic<int> learningNow { -1 };                     // the slot
+    PnordeLearn::Gate learnGate, thruGate;                   // audio thread only: what PNORDE plays, and what it only passes on
     mutable juce::SpinLock customCCLabelsLock;
     std::array<juce::String, optionalCount> customCCLabels;
     std::array<juce::String, laneCount> customLaneNames {};

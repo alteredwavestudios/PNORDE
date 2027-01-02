@@ -107,6 +107,8 @@ inline constexpr Range windowHeight              { 760, 1620,  1000, 32767 };
 inline constexpr Range preferredWindow           {   1,    3,     1,    15 };
 inline constexpr Range preferredTheme            {   1,   17,     1,   256 };             // 1 = PNORDE's own choice, then theme + 2
 inline constexpr Range preferredVibes            {   1,    9,     5,    64 };             // vibesMode + 1
+inline constexpr Range preferredCableChannel     {   0,   16,     0,    31 };             // PNORDE MIDI CABLE: 0 = the next free one
+inline constexpr Range preferredMacroWay         {   1,    2,     1,     3 };             // a new MACRO lane goes to: 1 the synth, 2 the cable
 inline constexpr Range preferredInstrument       {   0,    5,     0,    31 };
 inline constexpr Range openedTools               {   0, 0xFFFF,   0, 0x7FFFFF };          // one bit per page of COMPOSITION
 inline constexpr Range strumCardView             {   0,    3,     0,     7 };                 // v0.18.0: what the cards of the STRUM page show

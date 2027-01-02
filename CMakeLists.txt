@@ -177,6 +177,8 @@ target_sources(PnordeDreamSequencer
         Source/PnordeChordColour.h
         Source/PnordeLaneMarkers.inl
         Source/PnordeLearn.h
+        Source/PnordeCable.h
+        Source/PnordeCableUnix.h
         Source/PnordeGenreFit.h
         Source/PnordeMess.h
         Source/PnordeWildRolls.h
@@ -280,6 +282,22 @@ endif()
 # The dead ends for network functions must be there before the linker looks for them (no /GL).
 if(MSVC)
     set_source_files_properties(Source/PnordeNoInternet.cpp PROPERTIES COMPILE_OPTIONS "/GL-")
+endif()
+
+# PNORDE MIDI CABLE on Windows has a MIDI port of its own in a small DLL (midicable/CMakeLists.txt). Without this setting PNORDE has no such port,
+# and PNORDE MIDI CABLE needs a MIDI cable. Mac and Linux need nothing.
+set(PNORDE_MIDI2 "" CACHE PATH "Windows: the unpacked package Windows.Devices.Midi2, for the PNORDE MIDI CABLE port")
+if(WIN32 AND PNORDE_MIDI2)
+    set(PNORDE_CABLE_OUT "${CMAKE_BINARY_DIR}/midi-cable")
+    add_subdirectory(midicable)
+    # The two files go beside every kind of PNORDE.
+    set(_hot_files "${PNORDE_CABLE_OUT}/PnordeMidiCable.dll" "${PNORDE_CABLE_OUT}/Windows.Devices.Midi2.dll" "${PNORDE_CABLE_OUT}/Windows.Devices.Midi2.pri")
+    add_custom_target(PnordeMidiCableFiles
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_hot_files} "$<TARGET_FILE_DIR:PnordeDreamSequencer_VST3>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_hot_files} "$<TARGET_FILE_DIR:PnordeDreamSequencer_LV2>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_hot_files} "$<TARGET_FILE_DIR:PnordeDreamSequencer_Standalone>"
+        VERBATIM)
+    add_dependencies(PnordeMidiCableFiles PnordeMidiCable PnordeDreamSequencer_VST3 PnordeDreamSequencer_LV2 PnordeDreamSequencer_Standalone)
 endif()
 
 # The program without a DAW has a window and settings of its own (PnordeStandaloneApp.cpp). Only this target contains it.
@@ -576,6 +594,20 @@ if(PNORDE_BUILD_PROGRAM_STATE_TESTS)
     if(MSVC)
         target_link_options(PnordeBeta2GraphicsTests PRIVATE /STACK:8388608)
         target_compile_options(PnordeBeta2GraphicsTests PRIVATE /utf-8)      # the same letters as in the plug-in
+    endif()
+    # PNORDE MIDI CABLE: a MACRO lane moves a knob of the DAW. With a pretend MIDI port.
+    juce_add_console_app(PnordeBeta3CableTests PRODUCT_NAME "PnordeBeta3CableTests")
+    juce_generate_juce_header(PnordeBeta3CableTests)
+    target_sources(PnordeBeta3CableTests PRIVATE tests/test_beta3_cable.cpp)
+    target_link_libraries(PnordeBeta3CableTests PRIVATE
+        PnordeDreamSequencer
+        juce::juce_audio_utils
+        juce::juce_audio_processors
+        juce::juce_gui_extra
+        juce::juce_recommended_config_flags)
+    if(MSVC)
+        target_link_options(PnordeBeta3CableTests PRIVATE /STACK:8388608)
+        target_compile_options(PnordeBeta3CableTests PRIVATE /utf-8)      # the same letters as in the plug-in
     endif()
     # v1.0.0 beta: PNORDE without a DAW, the About window with credit and licence.
     juce_add_console_app(PnordeBeta1ProgramTests PRODUCT_NAME "PnordeBeta1ProgramTests")

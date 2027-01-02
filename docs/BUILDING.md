@@ -21,6 +21,10 @@ Do you have JUCE 9.0.4 already? `-JucePath 'PATH\TO\JUCE'`. Another folder for t
 
 `scripts\Make-Installer.ps1` makes the double-click installer from it.
 
+**The PNORDE MIDI CABLE** needs one more thing: Microsoft's package *Windows.Devices.Midi2* (0.99.107-preview.15 or newer), from
+<https://github.com/microsoft/MIDI/releases>. A `.nupkg` is a ZIP file: unpack it, and add `-Midi2Path 'PATH\TO\IT'` to `Build-And-Test.ps1`. Without it
+PNORDE works as usual, and the PNORDE MIDI CABLE needs another cable such as loopMIDI.
+
 ## On a Mac
 
 You need Xcode, CMake and Ninja (`brew install cmake ninja`).

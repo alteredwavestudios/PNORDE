@@ -451,6 +451,8 @@ public:
     bool expressWanted() const;                         // v0.13.0: are there chords EXPRESS could move?
     void showExpressPanel();
     void showOutputPanel(bool fromExpress);
+    static std::unique_ptr<juce::PropertiesFile> openSettings();      // PNORDE.settings of this computer
+    static void readCableSwitch();                                  // is PNORDE MIDI CABLE on here? Reads the file only the first time
     inline static juce::File settingsFileForTests;   // v0.11.0: empty in the plug-in
     // Where every clip you drag out is written: Documents\PNORDE\MIDI. v0.18.0: a test writes beside its own
     // settings instead, so it can never replace or delete one of your clips.
@@ -652,6 +654,10 @@ private:
     void rebuildHudTextures();
     juce::ComboBox themeSelect;
     juce::ComboBox midiOutputSelect;
+    juce::TextButton cableChannelButton;                // right beside MIDI OUT while PNORDE MIDI CABLE is on: its channel
+    bool cablePlaced = false;                           // the footer has a place for it
+    void placeCableChannel();
+    juce::PopupMenu cableChannelMenu(int first);        // first = the next free one, first + 1 to 16 = that channel
     // Draws a circular arrow instead of a letter.
     struct RefreshButton final : juce::TextButton
     {
@@ -1140,7 +1146,25 @@ private:
     juce::Point<float> ccPopupPoint;
     std::array<PnordeDeleteButton, optionalLanes> deleteCC;
     std::array<juce::TextButton, optionalLanes> learnCC;    // v0.23.0: LEARN, next to the CC number
+    // PNORDE MIDI CABLE (PnordeCable.h): where a MACRO goes, to the synth or to a knob of the DAW
+    std::array<juce::TextButton, optionalLanes> cableCC;
+    void showCables();
+    juce::PopupMenu cableMenu(int slot);
+    void cableChosen(int slot, int id);
+    void explainCable();
+    void explainCableMusic();
+    void explainNoPort();
+    juce::PopupMenu cableSettingsMenu();                    // cog, PNORDE MIDI CABLE: the switch, what goes through it, channel, port
+    void showCableSettings();
+    std::pair<int, int> macrosOnCable() const;
+    juce::String cableKey() const;
+    juce::String cableInMidiOut;                            // what MIDI OUT knows about the cable
+    void setCableSwitch(bool on);                        // the one in the settings
+    bool cableShown(int slot) const { return PnordeCable::isOn() || processor.isOnCable(slot); }
+    juce::String cableProblem() const;
+    juce::StringArray cablePorts;                        // the outputs in the open menu
     int learningSlot = -1;                                  // which one is lit
+    void showLearning();
     int renamingRow = -1;                                   // v0.23.0: whose name is being typed
     void startRename(int row);
     void endRename(bool keep);
@@ -1157,6 +1181,8 @@ private:
     struct HitLight { float darkness = 0.0f, motion = 0.0f, pulse = 0.0f, phase = -1.0f; };      // v0.24.1: phase = how far the playhead is in this cell, -1 = elsewhere
     void paintRatchetHits(juce::Graphics&, juce::Rectangle<float> cell, const PnordeRatchet::Split&, const PnordeRatchet::Own&, juce::Colour, const HitLight* light = nullptr) const;
     void startRatchetLane(int row);
+    juce::uint32 learnClicked = 0;                          // when LEARN was clicked
+    void startMacroLane(int row);                           // to the synth or to the cable, as in PREFERENCES
     void setRatchet(const PnordeRatchet::Setting&);
     // v0.23.0 the window of one ratchet cell (PnordeRatchetCell.inl)
     friend class PnordeRatchetCellPanel;

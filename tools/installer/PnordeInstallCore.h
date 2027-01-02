@@ -57,12 +57,15 @@ struct Payload
     std::string sha256;            // of `binary`, 64 letters
     std::wstring version;          // "0.19.0"
     std::vector<File> app, lv2;    // v1.0.0: the program; the LV2 plug-in, empty when it is not wanted
+    std::vector<File> port;        // PNORDE MIDI CABLE: the files of its MIDI port. They lie beside the plug-in, the LV2 and the program. May be empty
 };
 struct Result { bool ok = false; std::wstring text; fs::path backup; };
 
 inline fs::path binaryIn(const fs::path& bundle) { return bundle / L"Contents" / L"x86_64-win" / L"PNORDE - Dream Sequencer.vst3"; }
 inline fs::path infoIn(const fs::path& bundle) { return bundle / L"Contents" / L"Resources" / L"moduleinfo.json"; }
 inline fs::path libraryIn(const fs::path& bundle) { return bundle / L"PNORDE - Dream Sequencer.dll"; }        // of the LV2
+// The files of the PNORDE MIDI CABLE port (midicable/CMakeLists.txt). Microsoft's DLL needs the .pri.
+constexpr const wchar_t* portFiles[] { L"PnordeMidiCable.dll", L"Windows.Devices.Midi2.dll", L"Windows.Devices.Midi2.pri" };
 inline fs::path beside(const fs::path& plugin, const wchar_t* end) { auto p = plugin; p += end; return p; }
 inline fs::path freshOf(const fs::path& place) { return beside(place, L".pnorde-new"); }
 inline fs::path oldOf(const fs::path& place) { return beside(place, L".pnorde-old"); }
@@ -175,8 +178,10 @@ inline std::vector<Part> parts(const Payload& load, const Places& at)
     std::vector<Part> all;
     all.push_back({ at.plugin, { { fs::path(L"Contents") / L"x86_64-win" / L"PNORDE - Dream Sequencer.vst3", load.binary, load.sha256 },
                                  { fs::path(L"Contents") / L"Resources" / L"moduleinfo.json", load.info, {} } } });
+    for (const auto& f : load.port) all.front().files.push_back({ fs::path(L"Contents") / L"x86_64-win" / f.inside, f.piece, f.sha256 });
     if (!at.app().empty()) all.push_back({ at.app(), load.app });
     if (!at.lv2.empty()) all.push_back({ at.lv2, load.lv2 });
+    if (!at.lv2.empty() && !load.lv2.empty()) for (const auto& f : load.port) all.back().files.push_back(f);
     return all;
 }
 inline fs::path fileIn(const fs::path& place, const File& f) { return f.inside.empty() ? place : place / f.inside; }
@@ -249,6 +254,9 @@ inline Result install(const Payload& load, const Places& at)
     if (!at.program.empty()) erase(at.program / L"Third party notices.txt");     // its name before v1.0.0
     done.ok = true;
     done.text = L"PNORDE " + load.version + L" is installed.";
+    if (!at.program.empty() && !load.app.empty())
+        for (const auto& f : load.port)
+            if (!same(at.program / f.inside, f.piece) && !put(at.program / f.inside, f.piece)) { done.text += L"\n\nOnly the PNORDE MIDI CABLE in the PNORDE program is not ready: " + f.inside.wstring() + L" could not be written. Restart the computer and install once more."; break; }
     return done;
 }
 // Takes PNORDE away. The uninstaller itself is removed by Windows (PnordeSetup.cpp).
@@ -267,6 +275,7 @@ inline Result remove(const Places& at)
     if (moved.empty()) return { true, L"PNORDE was not installed any more.", {} };
     bool stuck = false;
     for (const auto& place : moved) if (!discard(oldOf(place)) && complete(oldOf(place))) stuck = true;
+    if (!stuck && !at.program.empty()) for (const auto* name : portFiles) erase(at.program / name);
     if (stuck) { takeBack(); return { false, L"PNORDE could not be removed completely. Please close every music program, or restart the computer, and try again.", {} }; }
     return { true, L"PNORDE was removed. Your songs, presets, settings and backups are still there.", {} };
 }

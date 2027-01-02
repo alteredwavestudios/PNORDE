@@ -60,6 +60,9 @@
 #include "PnordeSpelling.h"
 #include "PluginEditor.h"
 #include "PnordeShutdownTrace.h"
+#if !JUCE_WINDOWS
+ #include "PnordeCableUnix.h"
+#endif
 
 #include <cmath>
 #include <memory>
@@ -164,11 +167,15 @@ juce::Array<juce::MidiDeviceInfo> PolyrhythmMIDIProcessor::getAvailableMidiOutpu
 // The port in use ("" = none, notes only go to the DAW).
 juce::String PolyrhythmMIDIProcessor::getMidiOutputIdentifier() const
 {
+    if (getCablePasses() == PnordeCable::everything && PnordeCable::isOn()) return PnordeCable::portName();
     return selectedMidiOutputId;
 }
 // Open a port. Returns "" when it worked, otherwise a sentence for the user.
 juce::String PolyrhythmMIDIProcessor::setMidiOutputIdentifier(const juce::String& id)
 {
+    // The PNORDE MIDI CABLE is no port of somebody else: everything is ticked, that is all.
+    if (id == PnordeCable::portName()) { selectedMidiOutputId.clear(); externalMidiWorker->setPort({}); setCablePasses(PnordeCable::everything); return {}; }
+    if (getCablePasses() == PnordeCable::everything) setCablePasses(0);
     if (id.isEmpty())
     {
         selectedMidiOutputId.clear();
@@ -192,6 +199,115 @@ unsigned PolyrhythmMIDIProcessor::getExternalMidiDroppedEvents() const noexcept
     return externalMidiWorker != nullptr
         ? externalMidiWorker->droppedEvents.load(std::memory_order_relaxed) : 0u;
 }
+// ---- PNORDE MIDI CABLE ----------------------------------------------------------------
+// MACRO lanes, notes and the rest through a MIDI port of our own (PnordeCable.h). Nothing of it exists before somebody needs it.
+// Take a place in the hub. Called when a lane is switched on, when you tick something, and when a song opens.
+void PolyrhythmMIDIProcessor::joinCable()
+{
+    if (renderTwin || cableLine.load() != nullptr) return;      // a copy for DRAG must not move your knobs
+    bool needed = cablePasses.load() != 0;
+    for (auto& h : onCable) needed = needed || h.load();
+    if (!needed) return;
+    PolyrhythmMIDIEditor::readCableSwitch();                // a song can open without a window
+    const juce::ScopedLock lock(cableLock);
+    cableHub = PnordeCable::Hub::get();
+    if (cablePortName.isNotEmpty()) cableHub->setCable(cablePortName);
+    auto* line = cableHub->join(cableChannel.load(), cablePicked.load());
+    if (line == nullptr) return;
+    cableChannel.store(line->channel());
+    line->setBusy(cablePasses.load() != 0);
+    cableLine.store(line, std::memory_order_release);
+}
+// The switch is on: then the port is there, even before a lane uses it, so you can choose it in your DAW. Called by the window,
+// never when a DAW only looks at its plug-ins. This PNORDE gets no channel yet.
+void PolyrhythmMIDIProcessor::keepCableReady()
+{
+    if (renderTwin || !PnordeCable::isOn()) return;
+    const juce::ScopedLock lock(cableLock);
+    if (cableHub != nullptr) return;
+    cableHub = PnordeCable::Hub::get();
+    if (cablePortName.isNotEmpty()) cableHub->setCable(cablePortName);
+}
+// SYNTH or PNORDE MIDI CABLE for one MACRO lane.
+void PolyrhythmMIDIProcessor::setOnCable(int slot, bool on)
+{
+    if (slot < 0 || slot >= optionalCount || isOnCable(slot) == on) return;
+    if (learnSlot() == slot) stopLearn();
+    onCable[static_cast<size_t>(slot)].store(on, std::memory_order_relaxed);
+    if (on) joinCable();
+}
+// What goes through the cable besides the MACRO lanes (PnordeCable::Passes). It goes there and not to the DAW.
+void PolyrhythmMIDIProcessor::setCablePasses(int what)
+{
+    cablePasses.store(what & PnordeCable::everything);
+    joinCable();
+    if (auto* line = cableLine.load(); line != nullptr) line->setBusy(getCablePasses() != 0);
+}
+// The channel of this PNORDE.
+int PolyrhythmMIDIProcessor::getCableChannel() const noexcept { return cableChannel.load(); }
+// You choose it, and it stays. 0 = PNORDE takes the next free one.
+void PolyrhythmMIDIProcessor::setCableChannel(int channel)
+{
+    const juce::ScopedLock lock(cableLock);
+    cablePicked.store(channel > 0);
+    auto* line = cableLine.load();
+    if (channel > 0) cableChannel.store(juce::jlimit(1, PnordeCable::channels, channel));
+    if (line == nullptr) { if (channel <= 0) cableChannel.store(0); return; }
+    cableHub->setChannel(line, channel > 0 ? channel : cableHub->nextFree(line));
+    cableChannel.store(line->channel());
+}
+// How many other PNORDEs are on it.
+int PolyrhythmMIDIProcessor::othersOnCableChannel(int channel) const
+{
+    const juce::ScopedLock lock(cableLock);
+    return cableHub != nullptr ? cableHub->othersOn(channel, cableLine.load()) : 0;
+}
+// What became of the port.
+int PolyrhythmMIDIProcessor::getCableAnswer() const
+{
+    const juce::ScopedLock lock(cableLock);
+    return cableHub != nullptr ? cableHub->answer() : static_cast<int>(PnordeCable::opening);
+}
+// PNORDE's own port, or a MIDI cable such as loopMIDI. For all PNORDEs of the DAW.
+void PolyrhythmMIDIProcessor::setCablePort(const juce::String& name)
+{
+    const juce::ScopedLock lock(cableLock);
+    cablePortName = name;
+    if (cableHub != nullptr) cableHub->setCable(name);
+}
+juce::String PolyrhythmMIDIProcessor::getCablePort() const
+{
+    const juce::ScopedLock lock(cableLock);
+    return cableHub != nullptr ? cableHub->getCable() : cablePortName;
+}
+// The slot that learns through PNORDE MIDI CABLE, or -1.
+int PolyrhythmMIDIProcessor::cableLearnSlot() const
+{
+    const int slot = cableLearns.load();
+    if (slot < 0) return -1;
+    const juce::ScopedLock lock(cableLock);
+    return cableHub != nullptr && cableHub->isLearning(cableLine.load()) ? slot : -1;
+}
+// LEARN: the controller of this lane wiggles once, and everything else is silent for that moment.
+void PolyrhythmMIDIProcessor::sendLearn(int slot)
+{
+    if (slot < 0 || slot >= optionalCount) return;
+    stopLearn();
+    if (!isOnCable(slot)) { learnWanted.store(slot, std::memory_order_release); return; }
+    const juce::ScopedLock lock(cableLock);
+    if (cableHub == nullptr) return;
+    const int row = baseLanes + slot;
+    cableHub->startLearning(cableLine.load(), getCustomCCNumber(slot), juce::roundToInt(getLaneValue(row, getLaneStartStep(row)) * 1.27f));
+    cableLearns.store(slot);
+}
+// The wiggle ends now.
+void PolyrhythmMIDIProcessor::stopLearn()
+{
+    learnWanted.store(PnordeLearn::stopIt, std::memory_order_release);
+    cableLearns.store(-1);
+    const juce::ScopedLock lock(cableLock);
+    if (cableHub != nullptr) cableHub->stopLearning(cableLine.load());
+}
 // The plugin is being removed: stop the timer and the MIDI thread first, then let go of everything.
 PolyrhythmMIDIProcessor::~PolyrhythmMIDIProcessor()
 {
@@ -204,6 +320,7 @@ PolyrhythmMIDIProcessor::~PolyrhythmMIDIProcessor()
             PnordeStrum::songOwners().release(i, songOwnerId());
         }
     externalMidiWorker.reset();   // stop the MIDI thread (if it ever started) first
+    if (cableHub != nullptr) { cableHub->leave(cableLine.exchange(nullptr)); cableHub.reset(); }      // the last PNORDE takes the PNORDE MIDI CABLE port away
     if (!renderTwin) PnordeShutdownTrace::note("processor: MIDI output closed");
 }
 
@@ -597,6 +714,7 @@ bool PolyrhythmMIDIProcessor::laneMoves(int controller) const noexcept
     {
         if (!isOptionalLaneEnabled(row) || isLaneMuted(row)) continue;
         const auto type = static_cast<PnordeLane::Type>(getOptionalLaneType(row));
+        if (type == PnordeLane::Type::ccMacro && isOnCable(row - baseLanes)) continue;      // that one does not reach the synth
         const int number = type == PnordeLane::Type::ccMacro ? getCustomCCNumber(row - baseLanes) : PnordeLane::cc(type);
         if (number == controller || (type == PnordeLane::Type::vibrato && controller == PnordeLane::vibratoDepthCC)) return true;
     }
@@ -938,6 +1056,7 @@ void PolyrhythmMIDIProcessor::releaseResources()
     hostPpq.store(0.0, std::memory_order_relaxed);
     hostClockUpdateMs.store(0.0, std::memory_order_relaxed);
     previousBlockWasPlaying = false;
+    if (auto* line = cableLine.load(); line != nullptr && cablePassesNow != 0) { line->letGo(); cablePassesNow = cableSwapNow = 0; }      // no note hangs on the cable
 }
 
 // Stereo only. A DAW wants an audio output even though PNORDE only makes MIDI.
@@ -1606,6 +1725,7 @@ int PolyrhythmMIDIProcessor::addOptionalLane(int type) noexcept
     if (!setOptionalLaneType(row, type)) return -1;
     if (type == static_cast<int>(PnordeLane::Type::noteRepeat)) { setRatchet(PnordeRatchet::unpack(PnordeRatchet::usual)); clearRatchetCells(); }      // the row may have been one before
     setLaneMuted(row, false);                              // v0.25.0: a new lane is heard,
+    onCable[static_cast<size_t>(row - baseLanes)].store(false);      // by the synth,
     forgetTarget(row);                                     // and MUTATE leaves it alone until you say so
     if (row < modRow) setCustomCCCount(getCustomCCCount() + 1);
     else if (row == channelLane) setMidiChannelLaneEnabled(true);
@@ -1616,6 +1736,7 @@ int PolyrhythmMIDIProcessor::addOptionalLane(int type) noexcept
 void PolyrhythmMIDIProcessor::removeOptionalLane(int row) noexcept
 {
     if (!isOptionalLaneEnabled(row)) return;
+    if (cableLearnSlot() >= 0) stopLearn();              // the lanes behind it move up
     if (row == getMutateRow()) { removeMutateLane(); return; }      // v0.25.0
     if (row < modRow)
     {
@@ -1633,6 +1754,7 @@ void PolyrhythmMIDIProcessor::removeOptionalLane(int row) noexcept
     }
     setLaneName(row, {});
     setLaneMuted(row, false);                              // v0.25.0
+    onCable[static_cast<size_t>(row - baseLanes)].store(false);
     forgetTarget(row);
     laneBegins[static_cast<size_t>(row)].store(0, std::memory_order_relaxed);
     setLaneStartStep(row, 0);
@@ -1767,7 +1889,10 @@ int PolyrhythmMIDIProcessor::getCustomCCNumber(int slot) const noexcept
 void PolyrhythmMIDIProcessor::setCustomCCNumber(int slot, int number) noexcept
 {
     if (slot >= 0 && slot < optionalCount)
+    {
         customCCNumbers[slot].store(PnordeSafeCC::sanitise(number));
+        if (cableLearnSlot() == slot) sendLearn(slot);      // the DAW learns the new number
+    }
 }
 // The name the user gave it.
 juce::String PolyrhythmMIDIProcessor::getCustomCCLabel(int slot) const
@@ -1833,6 +1958,7 @@ void PolyrhythmMIDIProcessor::moveLane(int from, int to) noexcept
     laneTypes[static_cast<size_t>(b)].store(laneTypes[static_cast<size_t>(a)].load());     // before pasteLane(): it asks for it
     pasteLane(to, clip);
     customCCNumbers[static_cast<size_t>(b)].store(customCCNumbers[static_cast<size_t>(a)].load());
+    onCable[static_cast<size_t>(b)].store(onCable[static_cast<size_t>(a)].load());
     setCustomCCLabel(b, getCustomCCLabel(a));
     setLaneName(to, getLaneName(from));
     setLaneMuted(to, isLaneMuted(from));
@@ -1866,6 +1992,7 @@ void PolyrhythmMIDIProcessor::removeCustomCC(int slot) noexcept
     laneBegins[static_cast<size_t>(count - 1 + baseLanes)].store(0, std::memory_order_relaxed);
     setLaneStartStep(count - 1 + baseLanes, 0);
     setMacroType(count - 1, 0);
+    onCable[static_cast<size_t>(count - 1)].store(false);
     laneTypes[count - 1].store(0);
     setMacroChannel(count - 1, 0);
     for (int j = 0; j < maxSteps; ++j)
@@ -3098,6 +3225,23 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
     const bool external = isExternalMidiOutputActive();
     if (pieceStart == 0) wholeStartMs = juce::Time::getMillisecondCounterHiRes();
     const double blockStartMs = wholeStartMs + 1000.0 * pieceStart / juce::jmax(1.0, currentSampleRate);
+    // PNORDE MIDI CABLE: what you ticked goes there and not to the DAW. An export cannot listen to a port, and without a port nothing
+    // must get lost: then the DAW gets everything. When this changes, the old way is made quiet first (panicRequested, further down).
+    auto* const cable = cableLine.load(std::memory_order_acquire);
+    const int usualChannel = getOutputMode() == PnordeTuningOutput::mpe ? 0 : getDefaultMidiChannel();      // what goes out there has the channel of this PNORDE on the cable
+    // A channel you picked (MIDI CHANNEL lane, CHANNEL of the bass or the chords) is meant as it is. Say the usual channel is 1 and this
+    // PNORDE has 3 on the cable: then "1" must go to 1, and what has no number to 3. So inside PNORDE these two change places
+    // (`picked`), and on the way out they change back (`send`). Without notes on the cable, or when both are the same, nothing changes.
+    {
+        const int wanted = cable != nullptr && PnordeCable::isOn() && cable->isOpen() && !isNonRealtime() ? cablePasses.load(std::memory_order_relaxed) : 0;
+        const int swapped = (wanted & PnordeCable::notes) != 0 && usualChannel > 0 && cable->channel() != usualChannel ? cable->channel() : 0;
+        if (wanted == cablePassesNow && swapped == cableSwapNow) cableChanges = false;
+        else if (wanted == 0 && isNonRealtime()) { cable->letGo(); cablePassesNow = cableSwapNow = 0; cableChanges = false; }
+        else if (!cableChanges) { panicRequested.store(true); cableChanges = true; }
+        else if (!panicRequested.load()) { cablePassesNow = wanted; cableSwapNow = swapped; cableChanges = false; }
+    }
+    const int swapChannel = usualChannel > 0 ? cableSwapNow : 0;
+    const auto picked = [&](int channel) noexcept { return swapChannel == 0 ? channel : channel == swapChannel ? usualChannel : channel == usualChannel ? swapChannel : channel; };
     bool keysEmitting = false, learnSpeaks = false;
     const int bassPartNow = getBassPart();       // v0.17.0: does this PNORDE play everything, only the bass, or all but the bass?
     const bool onlyBass = bassPartNow == onlyTheBass;
@@ -3106,12 +3250,27 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
     int keyPlayer = PnordeSharedKeys::line;                  // who presses the keys that `emit` gets now
     sharedKeys.newBlock();
     ownMidi.clear();
-    const auto send = [&](const juce::MidiMessage& message, int sample)
+    const auto send = [&](const juce::MidiMessage& inside, int sample)
     {
+        if (learnGate.busy() && learnGate.holds(inside.getRawData(), inside.getRawDataSize())) return;      // LEARN: only its controller goes out
+        const bool changesBack = swapChannel != 0 && inside.getChannel() == swapChannel;      // you picked the usual channel yourself: see `picked`
+        juce::MidiMessage changed;
+        if (changesBack) { changed = inside; changed.setChannel(usualChannel); }
+        const auto& message = changesBack ? changed : inside;
         if (devScope.active)
         {
             ++devScope.emitted;
             midiBlackBox.recordMidi(message.getRawData(), message.getRawDataSize(), sample);
+        }
+        if (cablePassesNow != 0)
+        {
+            const int kind = PnordeCable::kindOf(message.getRawData(), message.getRawDataSize());
+            const bool all = kind == PnordeCable::emergency;
+            if (all || (cablePassesNow & kind) != 0)
+            {
+                cable->message(inside.getRawData(), inside.getRawDataSize(), blockStartMs + 1000.0 * sample / juce::jmax(1.0, currentSampleRate), inside.getChannel() == usualChannel ? 0 : message.getChannel());
+                if (!all || cablePassesNow == PnordeCable::everything) return;
+            }
         }
         if (external)
             externalMidiWorker->enqueue(message,
@@ -3122,7 +3281,7 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
     const auto finishBlock = [&]() noexcept
     {
         const bool changes = sharedKeys.settle();
-        if (!changes && !external && !devScope.active && midiMessages.isEmpty()) midiMessages.data.addArray(ownMidi.data);      // nearly always: all of it at once
+        if (!changes && !external && cablePassesNow == 0 && !devScope.active && !learnGate.busy() && midiMessages.isEmpty()) midiMessages.data.addArray(ownMidi.data);      // nearly always: all of it at once
         else
         {
             int n = 0;
@@ -3164,7 +3323,7 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
         // ONLY THE BASS: everything else stays silent. What ends something always goes out.
         if (onlyBass && !keysEmitting && !message.isNoteOff()
             && !(message.isController() && (message.getControllerNumber() >= 120 || (message.getControllerNumber() == 64 && message.getControllerValue() == 0)))) return;
-        // v0.23.0 LEARN: the other controllers hold still while one of them wiggles.
+        // v0.23.0 LEARN: the other controllers hold still while one of them wiggles. Everything else waits in `send`.
         if (!learnSpeaks && (message.isController() || message.isChannelPressure())
             && learn.holds(message.getChannel(), message.isController() ? message.getControllerNumber() : 0,
                            message.isController() ? message.getControllerValue() : message.getChannelPressureValue(), message.isChannelPressure())) return;
@@ -3208,14 +3367,36 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
             emit(pressure ? juce::MidiMessage::channelPressureChange(channel, value) : juce::MidiMessage::controllerEvent(channel, cc, value), sample);
             learnSpeaks = keysEmitting = false;
         };
-        if (const int slot = learnWanted.exchange(-1, std::memory_order_acq_rel); slot >= 0)
+        int slot = learningNow.load(std::memory_order_relaxed);
+        const int wanted = learnWanted.load(std::memory_order_acquire);
+        const bool begins = wanted >= 0 && !isNonRealtime();
+        if (begins) slot = wanted;
+        // It ends after one wiggle, when its lane is gone, and for an export: a file must not be silent.
+        const bool ends = learn.active() && !begins && (wanted == PnordeLearn::stopIt || learn.over() || isNonRealtime()
+                                                        || slot < 0 || !isOptionalLaneEnabled(baseLanes + slot));
+        thruScratch.clear();
+        if (ends)
         {
-            const int row = baseLanes + slot;
-            learn.begin(noteIsActive ? activeChannel : getDefaultMidiChannel(), getCustomCCNumber(slot),
-                        juce::roundToInt(getLaneValue(row, getLaneStartStep(row)) * 1.27f), wiggle);
+            learnGate.open([&](const std::uint8_t* bytes, int size) { ownMidi.addEvent(bytes, size, 0); });
+            thruGate.open([&](const std::uint8_t* bytes, int size) { thruScratch.addEvent(bytes, size, 0); });
+            learn.end(wiggle);
+            slot = -1;
+        }
+        else if (begins || (learn.active() && getCustomCCNumber(slot) != learn.controller()))      // the lane got another number: that one now
+        {
+            const int row = baseLanes + slot, channel = noteIsActive ? activeChannel : getDefaultMidiChannel(), number = getCustomCCNumber(slot);
+            learn.begin(channel, number, juce::roundToInt(getLaneValue(row, getLaneStartStep(row)) * 1.27f));
+            learnGate.shut(channel, number);
+            thruGate.shut(1, -1);
         }
         learn.run(numSamples, currentSampleRate, wiggle);
-        learningNow.store(learn.active(), std::memory_order_relaxed);
+        learningNow.store(slot, std::memory_order_relaxed);
+        if (wanted != -1) { int same = wanted; learnWanted.compare_exchange_strong(same, -1, std::memory_order_acq_rel); }      // a click that came just now counts next time
+        if (ends || thruGate.busy())
+        {
+            for (const auto metadata : midiMessages) if (!thruGate.holds(metadata.data, metadata.numBytes)) thruScratch.addEvent(metadata.data, metadata.numBytes, metadata.samplePosition);
+            midiMessages.swapWith(thruScratch);
+        }
     }
     // ---- v0.9.4 OUTPUT router ------------------------------------------------
     // Every polyphonic note (block chords, STRUM, OWN-CLOCK chords, KEYS) goes
@@ -3500,7 +3681,7 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
             if (out >= 0 && out < 128)
             {
                 bassNote = out;
-                bassNoteChannel = getBassChannel() == 0 ? getDefaultMidiChannel() : getBassChannel();
+                bassNoteChannel = getBassChannel() == 0 ? getDefaultMidiChannel() : picked(getBassChannel());
                 emit(juce::MidiMessage::noteOn(bassNoteChannel, out, static_cast<juce::uint8>(juce::jlimit(1, 127, velocity))), sample);
             }
         }
@@ -3596,7 +3777,7 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
             {   // v0.17.0: the BASS tab lets you hear its line with the chords, on the channel of the bass
                 keysEmitting = true;
                 keyPlayer = PnordeSharedKeys::tape;
-                const int low = getBassChannel() == 0 ? channel : getBassChannel();
+                const int low = getBassChannel() == 0 ? channel : picked(getBassChannel());
                 emit(e.on ? juce::MidiMessage::noteOn(low, e.code, static_cast<juce::uint8>(juce::jlimit(1, 127, e.value))) : juce::MidiMessage::noteOff(low, e.code), sample);
                 keyPlayer = PnordeSharedKeys::line;
                 keysEmitting = false;
@@ -4132,6 +4313,9 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
             if (type == 0)
             {
                 const int number = getCustomCCNumber(slot);
+                // PNORDE MIDI CABLE: to the port, and not to the synth. Never in an export: that runs faster than your DAW can turn a knob.
+                auto* const hot = isOnCable(slot) ? cableLine.load(std::memory_order_acquire) : nullptr;
+                const int route = (isOnCable(slot) ? 17 : ch) * 128 + number;
                 const double target = juce::jlimit(0.0, 127.0, vertical * 127.0 / 100.0);
                 const auto valueAt = [&](double t)
                 {
@@ -4139,7 +4323,7 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
                                         ccFrom[slot], ccTo[slot]);
                 };
                 if (step != lastCCStep[slot] || target != ccTo[slot] ||
-                    ch * 128 + number != lastCCNumber[slot])
+                    route != lastCCNumber[slot])
                 {
                     const double current = lastCCSent[slot] < 0 ? target : valueAt(at);
                     ccFrom[slot] = current;
@@ -4148,8 +4332,8 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
                     ccEndPpq[slot] = at + juce::jmin(10.0 * (effectiveBpm / 60.0),
                         laneDuration(row) * getCCTransitionMs(slot, step) / 100.0);
                     lastCCStep[slot] = step;
-                    if (ch * 128 + number != lastCCNumber[slot]) lastCCSent[slot] = -1;
-                    lastCCNumber[slot] = ch * 128 + number;
+                    if (route != lastCCNumber[slot]) lastCCSent[slot] = -1;
+                    lastCCNumber[slot] = route;
                 }
                 const int value = juce::jlimit(0, 127, static_cast<int>(std::lround(valueAt(at))));
                 // ------------------------------------------------------------
@@ -4175,7 +4359,8 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
                     (lastCCSent[slot] < 0 || clockReset ||
                      at >= previous + ccIntervalBeats - 1.0e-8))
                 {
-                    emit(juce::MidiMessage::controllerEvent(ch, number, value), offset);
+                    if (!isOnCable(slot)) emit(juce::MidiMessage::controllerEvent(ch, number, value), offset);
+                    else if (hot != nullptr && !isNonRealtime() && !onlyBass) hot->send(number, value, blockStartMs + 1000.0 * offset / juce::jmax(1.0, currentSampleRate));
                     lastCCSent[slot] = value;
                     lastCCEmitPpq[slot] = at;
                 }
@@ -4901,7 +5086,7 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
         // Monophonic MPE lower-zone voice: member channel 2, master channel 1.
         // Existing note-channel lane is preserved and resumes outside MPE.
         const int newChannel = mpe ? 2 : channelStep == 0
-            ? getDefaultMidiChannel() : juce::jlimit(1, 16, channelStep);
+            ? getDefaultMidiChannel() : picked(juce::jlimit(1, 16, channelStep));
         const double previousPitch = interpolated(at, glideStartPpq,
             glideEndPpq, glideFromSemis, glideToSemis);
         const int gate = heardValue(3, cellFor(3));
@@ -5386,7 +5571,7 @@ void PolyrhythmMIDIProcessor::playPiece(const int numSamples, juce::MidiBuffer& 
     const bool bandMuted = isLaneMuted(chordRow);          // v0.25.0: a long chord stops at once, and is back at once
     if (getChordPlayMode() == 1 && chordStepDuration > 1.0e-9 && !bandMuted)
     {
-        bandChannel = getChordChannel() == 0 ? getDefaultMidiChannel() : getChordChannel();
+        bandChannel = getChordChannel() == 0 ? getDefaultMidiChannel() : picked(getChordChannel());
         const int volume = getChordVolume();
         const auto bandEmit = [&](double at, bool on, int note, int velocity)
         {
@@ -5967,10 +6152,17 @@ std::unique_ptr<juce::XmlElement> PolyrhythmMIDIProcessor::captureCurrentProgram
     state.setProperty("NovaGlobalClock", getGlobalClockIndex(), nullptr);
     state.setProperty("NovaBendRange", getBendRangeIndex(), nullptr);
     state.setProperty("NovaCustomCCCount", getCustomCCCount(), nullptr);
+    onlyWhenUsed("PnordeCableChannel", getCableChannel() > 0, getCableChannel());
+    onlyWhenUsed("PnordeCablePicked", isCableChannelPicked(), 1);
+    onlyWhenUsed("PnordeCablePasses", getCablePasses() != 0, getCablePasses());
+    // (Without a place on the cable only the song's own word counts: the port belongs to all PNORDEs of the DAW.)
+    const auto cablePort = [this] { const juce::ScopedLock lock(cableLock); return cableLine.load() != nullptr && cableHub != nullptr ? cableHub->getCable() : cablePortName; }();
+    onlyWhenUsed("PnordeCablePort", cablePort.isNotEmpty(), cablePort);
     for (int i = 0; i < optionalCount; ++i)
     {
         state.setProperty("PnordeOptionalType" + juce::String(i), i + baseLanes == getMutateRow() ? static_cast<int>(PnordeLane::defaultType(i + baseLanes)) : getOptionalLaneType(i + baseLanes), nullptr);
         state.setProperty("NovaCustomCC" + juce::String(i), getCustomCCNumber(i), nullptr);
+        onlyWhenUsed(("PnordeCable" + juce::String(i)).toRawUTF8(), isOnCable(i), 1);
         state.setProperty("PnordeMacroType" + juce::String(i), getMacroType(i), nullptr);
         state.setProperty("PnordeMacroChannel" + juce::String(i), getMacroChannel(i), nullptr);
         state.setProperty("NovaCustomCCLabel" + juce::String(i), getCustomCCLabel(i), nullptr);
@@ -6762,7 +6954,10 @@ void PolyrhythmMIDIProcessor::setStateInformation(const void* data, int sizeInBy
     struct Count { std::atomic<int>& n; ~Count() { n.fetch_add(1, std::memory_order_relaxed); } } count { loadedByHost };     // v0.19.0: when it is done
     playsItself.store(false, std::memory_order_relaxed);      // v0.25.1: a song that opens is silent until somebody presses play
     // Hosts can supply state too, so apply the same limits as preset imports.
-    if (data == nullptr || sizeInBytes <= 0 || loadValidatedState(data, sizeInBytes)) return;
+    cableFromHost.store(true);
+    const bool read = data == nullptr || sizeInBytes <= 0 || loadValidatedState(data, sizeInBytes);
+    cableFromHost.store(false);
+    if (read) return;
     // v0.13.1: it cannot be read, but it is never lost (PnordeSongRescue.h).
     const juce::MemoryBlock unread(data, static_cast<size_t>(sizeInBytes));
     juce::MemoryBlock waiting;
@@ -7745,10 +7940,33 @@ bool PolyrhythmMIDIProcessor::loadValidatedTree(juce::ValueTree state, bool only
     setMidiChannelLaneEnabled(static_cast<bool>(state.getProperty("PnordeChannelLaneEnabled",
         state.hasProperty("PnordeDefaultMidiChannel"))));
     setCustomCCCount(static_cast<int>(state.getProperty("NovaCustomCCCount", 0)));
+    // PNORDE MIDI CABLE: the channel, and what goes through it, come from the song. UNDO, a preset or another program must not change them: your DAW is set up for it.
+    if (cableLearns.load() >= 0) stopLearn();
+    if (cableFromHost.load())
+    {
+        cablePasses.store(static_cast<int>(state.getProperty("PnordeCablePasses", 0)) & PnordeCable::everything);
+        if (auto* line = cableLine.load(); line != nullptr) line->setBusy(getCablePasses() != 0);
+    }
+    if (cableFromHost.load() || cableLine.load() == nullptr)
+    {
+        const int wish = juce::jlimit(0, PnordeCable::channels, static_cast<int>(state.getProperty("PnordeCableChannel", 0)));
+        const bool picked = cableFromHost.load() && wish > 0 && static_cast<int>(state.getProperty("PnordeCablePicked", 0)) != 0;
+        const juce::ScopedLock lock(cableLock);
+        cablePortName = state.getProperty("PnordeCablePort", "").toString();
+        if (auto* line = cableLine.load(); line != nullptr)
+        {
+            if (wish > 0 && (picked || cableHub->othersOn(wish, line) == 0)) cableHub->setChannel(line, wish);
+            cableHub->setCable(cablePortName);
+            cableChannel.store(line->channel());
+        }
+        else cableChannel.store(wish);
+        cablePicked.store(picked);
+    }
     for (int i = 0; i < optionalCount; ++i)
     {
         setCustomCCNumber(i, static_cast<int>(state.getProperty("NovaCustomCC" + juce::String(i),
                                                     PnordeSafeCC::older + (i % 8))));      // v0.23.1: a song without numbers is an old one
+        onCable[static_cast<size_t>(i)].store(static_cast<int>(state.getProperty("PnordeCable" + juce::String(i), 0)) != 0);
         setCustomCCLabel(i, state.getProperty("NovaCustomCCLabel" + juce::String(i), "").toString());
         if (i < maxCustomCC)
         {
@@ -7856,6 +8074,7 @@ bool PolyrhythmMIDIProcessor::loadValidatedTree(juce::ValueTree state, bool only
         }
     }
     loadMutate(state);
+    joinCable();      // only when this song needs it
     return true;
 }
 

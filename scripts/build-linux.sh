@@ -57,7 +57,7 @@ ulimit -s 65536 2>/dev/null || true          # some tests need much room for the
 mkdir -p "$build/test-logs"                  # a test that hangs is stopped after 20 minutes (alarm)
 for test in "${tests[@]}"; do
     exe=$(find "$build" -type f -executable -name "$test" | head -1)
-    if [[ -n "$exe" ]] && perl -e 'alarm 1200; exec @ARGV' xvfb-run -a -s "-screen 0 2560x1600x24" "$exe" > "$build/test-logs/$test.txt" 2>&1; then echo "PASS: $test"
+    if [[ -n "$exe" ]] && perl -e 'alarm 1200; exec @ARGV' xvfb-run -a -s "-screen 0 2560x1600x24" "$exe" > "$build/test-logs/$test.txt" 2>&1; then echo "PASS: $test"; grep SKIPPED "$build/test-logs/$test.txt" || true
     else code=$?; echo "FAIL: $test ($code)"; grep -m 20 'FAIL' "$build/test-logs/$test.txt" || true; echo "  ... the end of it:"; tail -20 "$build/test-logs/$test.txt" 2>/dev/null || true; failed+=("$test")
         [[ $code -lt 128 || $code == 142 ]] || perl -e 'alarm 300; exec @ARGV' xvfb-run -a gdb -batch -ex run -ex "bt 40" -ex "info threads" "$exe" 2>&1 | tail -70 || true      # it crashed: where? (142 = it was too slow)
     fi

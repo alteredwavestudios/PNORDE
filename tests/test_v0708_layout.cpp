@@ -69,8 +69,9 @@ int main()
                 fail("lane centring", w, h, steps);
         }
         // Footer: no overlaps, inside margins, magnifier attached to settings.
-        for (bool hppd : { false, true }) {      // v0.24.0: HPPD has a place only when it is shown
-        const auto F = PnordeFooterGeometry::compute(w, h, hppd);
+        for (bool hppd : { false, true }) for (bool cable : { false, true }) {      // v0.24.0: HPPD has a place only when it is shown, and so has the channel of the cable
+        const auto F = PnordeFooterGeometry::compute(w, h, hppd, cable);
+        if (cable ? F.channel.w < 44 || F.channel.x < F.midi.right() || F.channel.right() > F.refresh.x || F.channel.y != F.midi.y || F.midi.w < 88 : F.channel.w != 0) fail("channel beside MIDI OUT", w, h);
         const PnordeFooterGeometry::Rect f[] { F.midi, F.refresh, F.save, F.load, F.folder,
             F.generate, F.pause, F.reset, F.zoom, F.settings, F.credit, F.dim, F.theme, F.output, F.express, F.keys, F.withDaw, F.holdKey, F.stop, F.help, F.hppd };
         const int n = int(sizeof(f) / sizeof(f[0])) - (hppd ? 0 : 1);
