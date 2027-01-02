@@ -33,10 +33,6 @@ jobs:
         with:
           submodules: true
       - run: bash scripts/build-linux.sh --packages
-      # The MIDI port of the PNORDE MIDI CABLE needs the sequencer of ALSA. Where it cannot be had, that one test says SKIPPED.
-      - run: |
-          sudo apt-get install -y "linux-modules-extra-$(uname -r)" || true
-          sudo modprobe snd-seq && sudo chmod a+rw /dev/snd/seq || echo "no ALSA sequencer on this computer"
       - run: sudo apt-get install -y ccache
       - uses: actions/cache/restore@v4          # what the run before has built, so this one only builds what is new
         with:
@@ -47,6 +43,10 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
           SPEED: ${{ inputs.speed == true && '--speed' || '' }}
+      # The MIDI port of the PNORDE MIDI CABLE needs the sequencer of ALSA, and these computers have none: there, its test says SKIPPED.
+      # So it runs once more, in a small virtual computer with the normal kernel of Ubuntu.
+      - if: inputs.speed != true && (inputs.only == '' || inputs.only == 'PnordeBeta3CableTests' || github.event_name == 'pull_request') && runner.arch == 'X64'
+        run: bash scripts/test-linux-port.sh
       - uses: actions/cache/save@v4
         if: always()
         with:
